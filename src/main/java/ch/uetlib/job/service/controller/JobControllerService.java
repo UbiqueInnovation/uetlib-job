@@ -287,7 +287,7 @@ public class JobControllerService {
                 false, "Queued run not found, already claimed, or currently running.");
     }
 
-    public SuccessResponse runQueuedallowParallelRun(final int jobQueuedRunId) {
+    public SuccessResponse runQueuedAllowParallelRun(final int jobQueuedRunId) {
         final var queuedRun =
                 jobDataService.findQueuedRunsByIds(List.of(jobQueuedRunId)).stream().findFirst();
         if (queuedRun.isEmpty()) {
@@ -380,12 +380,15 @@ public class JobControllerService {
         return jobNamesOrIds.stream().map(this::getJobId).filter(Objects::nonNull).toList();
     }
 
-    public QueueNewRunResult startJobManual(final String jobIdOrClassName, final boolean forceRun)
+    public QueueNewRunResult startJobManual(
+            final String jobIdOrClassName, final boolean forceRun, final boolean allowParallelRun)
             throws ManualTriggerNotAllowedException {
         final var jobClass = getJobClass(jobIdOrClassName);
         checkManualStart(jobClass);
         return jobService.tryQueueNewRun(
-                jobService.jobClassAndIdOrThrow(jobClass), new JobRunArguments(forceRun));
+                jobService.jobClassAndIdOrThrow(jobClass),
+                new JobRunArguments(forceRun),
+                allowParallelRun);
     }
 
     private void checkManualStart(final Class<? extends Job> jobClass)
@@ -442,7 +445,7 @@ public class JobControllerService {
     public void startAllJobs(final boolean forceRun) {
         for (final var jobClass : jobService.getAllJobClasses()) {
             try {
-                startJobManual(jobClass.getCanonicalName(), forceRun);
+                startJobManual(jobClass.getCanonicalName(), forceRun, false);
             } catch (final ManualTriggerNotAllowedException e) {
                 logger.info(
                         "Skipping {} in start_all: manual execution not allowed.",

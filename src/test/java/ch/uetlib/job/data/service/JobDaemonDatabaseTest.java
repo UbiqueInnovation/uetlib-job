@@ -248,7 +248,8 @@ class JobDaemonDatabaseTest extends BaseJobDatabaseTest {
                 VERSION,
                 new JobRunArguments(),
                 Set.of(),
-                JobQueueBehavior.ALLOW_MULTIPLE);
+                JobQueueBehavior.ALLOW_MULTIPLE,
+                false);
     }
 
     private Optional<JobDaemon> find(final String daemonName) {

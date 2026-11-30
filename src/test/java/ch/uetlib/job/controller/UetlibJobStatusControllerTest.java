@@ -65,18 +65,19 @@ class UetlibJobStatusControllerTest {
 
     @Test
     void runQueuedallowParallelRunDelegatesToTheControllerService() {
-        when(jobControllerService.runQueuedallowParallelRun(5)).thenReturn(new SuccessResponse(true, "ok"));
+        when(jobControllerService.runQueuedAllowParallelRun(5))
+                .thenReturn(new SuccessResponse(true, "ok"));
 
-        assertTrue(controller.runQueuedallowParallelRun(5).success());
+        assertTrue(controller.runQueuedAllowParallelRun(5).success());
     }
 
     @Test
     void startJobReturnsOkWithTheQueuedRunWhenAllowed() throws ManualTriggerNotAllowedException {
         final var queued = queuedRun();
-        when(jobControllerService.startJobManual("job", true))
+        when(jobControllerService.startJobManual("job", true, false))
                 .thenReturn(new QueueNewRunResult(queued, true));
 
-        final var response = controller.startJob("job", true);
+        final var response = controller.startJob("job", true, false);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         final var body = response.getBody();
@@ -87,10 +88,10 @@ class UetlibJobStatusControllerTest {
     @Test
     void startJobReturnsBadRequestWhenTheQueueBehaviorKeptAnExistingRun()
             throws ManualTriggerNotAllowedException {
-        when(jobControllerService.startJobManual("job", false))
+        when(jobControllerService.startJobManual("job", false, false))
                 .thenReturn(new QueueNewRunResult(queuedRun(), false));
 
-        final var response = controller.startJob("job", false);
+        final var response = controller.startJob("job", false, false);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         final var body = response.getBody();
@@ -101,10 +102,10 @@ class UetlibJobStatusControllerTest {
     @Test
     void startJobReturnsBadRequestWhenManualTriggerIsNotAllowed()
             throws ManualTriggerNotAllowedException {
-        when(jobControllerService.startJobManual("job", false))
+        when(jobControllerService.startJobManual("job", false, false))
                 .thenThrow(new ManualTriggerNotAllowedException("nope"));
 
-        final var response = controller.startJob("job", false);
+        final var response = controller.startJob("job", false, false);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertInstanceOf(QueueSubmissionFailure.class, response.getBody());

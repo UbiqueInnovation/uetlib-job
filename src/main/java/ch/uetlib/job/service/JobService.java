@@ -257,32 +257,39 @@ public class JobService {
         return requireNonNull(properties.get(JobPropertyDefinitions.JOB_RUN_TAINTS).value());
     }
 
-    public JobQueuedRun queueNewRun(final JobClassAndId job, final JobRunArguments arguments) {
-        return tryQueueNewRun(job, arguments).run();
-    }
-
     /** Queues a new run, unless the job's {@code QUEUE_BEHAVIOR} keeps a waiting or running one. */
     public QueueNewRunResult tryQueueNewRun(
-            final JobClassAndId job, final JobRunArguments arguments) {
+            final JobClassAndId job,
+            final JobRunArguments arguments,
+            final boolean allowParallelRun) {
         final var properties = queueProperties(job);
         final var taints = taintsOf(properties);
         final var priority = properties.get(JobPropertyDefinitions.PRIORITY).value();
         final var queueBehavior =
                 requireNonNull(properties.get(JobPropertyDefinitions.QUEUE_BEHAVIOR).value());
         return jobDataService.tryQueueNewRun(
-                job.id(), priority, versionTag, arguments, taints, queueBehavior);
+                job.id(), priority, versionTag, arguments, taints, queueBehavior, allowParallelRun);
     }
 
-    /** {@link #queueNewRun}, but only while {@code daemonName} holds the primary lease. */
     public Optional<JobQueuedRun> queueNewRunAsPrimary(
-            final String daemonName, final JobClassAndId job, final JobRunArguments arguments) {
+            final String daemonName,
+            final JobClassAndId job,
+            final JobRunArguments arguments,
+            final boolean allowParallelRun) {
         final var properties = queueProperties(job);
         final var taints = taintsOf(properties);
         final var priority = properties.get(JobPropertyDefinitions.PRIORITY).value();
         final var queueBehavior =
                 requireNonNull(properties.get(JobPropertyDefinitions.QUEUE_BEHAVIOR).value());
         return jobDataService.queueNewRunIfPrimary(
-                daemonName, job.id(), priority, versionTag, arguments, taints, queueBehavior);
+                daemonName,
+                job.id(),
+                priority,
+                versionTag,
+                arguments,
+                taints,
+                queueBehavior,
+                allowParallelRun);
     }
 
     /** Records a {@code --job} run as RUNNING, or returns the row its dispatcher already linked. */

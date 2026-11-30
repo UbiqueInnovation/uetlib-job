@@ -24,6 +24,6 @@ public class JobManualTriggerService {
                 requireNonNullElseGet(jobRun.jobRunArguments(), JobRunArguments::new);
         final var jobRunArguments =
                 previousArguments.withReplayContext(new ReplayContext(jobRunId));
-        return jobService.tryQueueNewRun(jobClassAndId, jobRunArguments);
+        return jobService.tryQueueNewRun(jobClassAndId, jobRunArguments, false);
     }
 }

@@ -11,6 +11,7 @@ import ch.uetlib.job.model.JobRunState;
 import ch.uetlib.job.model.properties.enums.JobRunnerKey;
 import ch.uetlib.job.service.JobService;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -33,7 +34,7 @@ class JobManualTriggerServiceTest {
         service.replayJobRun(5);
 
         final var captor = ArgumentCaptor.forClass(JobRunArguments.class);
-        verify(jobService).tryQueueNewRun(eq(JOB), captor.capture());
+        verify(jobService).tryQueueNewRun(eq(JOB), captor.capture(), eq(false));
         assertNotNull(captor.getValue().replayContext());
         assertEquals(5, captor.getValue().replayContext().originalRunId());
     }
@@ -46,10 +47,10 @@ class JobManualTriggerServiceTest {
 
         service.replayJobRun(6);
 
-        verify(jobService).tryQueueNewRun(eq(JOB), any());
+        verify(jobService).tryQueueNewRun(eq(JOB), any(), eq(false));
     }
 
-    private static JobRun jobRun(final int id, final JobRunArguments arguments) {
+    private static JobRun jobRun(final int id, final @Nullable JobRunArguments arguments) {
         return new JobRun(
                 id,
                 JOB.id(),

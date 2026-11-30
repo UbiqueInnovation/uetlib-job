@@ -139,9 +139,9 @@ public class UetlibJobStatusController {
         return jobControllerService.updateQueuedRunPriority(jobQueuedRunId, priority);
     }
 
-    @PostMapping("/queue/{jobQueuedRunId}/allow-parallel-run")
-    public SuccessResponse runQueuedallowParallelRun(@PathVariable final int jobQueuedRunId) {
-        return jobControllerService.runQueuedallowParallelRun(jobQueuedRunId);
+    @PutMapping("/queue/{jobQueuedRunId}/allow-parallel-run")
+    public SuccessResponse runQueuedAllowParallelRun(@PathVariable final int jobQueuedRunId) {
+        return jobControllerService.runQueuedAllowParallelRun(jobQueuedRunId);
     }
 
     @DeleteMapping("/queue")
@@ -205,9 +205,13 @@ public class UetlibJobStatusController {
     @PostMapping("/job/{jobIdOrClassName}/start")
     public ResponseEntity<QueueSubmissionResult> startJob(
             @PathVariable final String jobIdOrClassName,
-            @RequestParam(required = false, defaultValue = "false") final boolean forceRun) {
+            @RequestParam(required = false, defaultValue = "false") final boolean forceRun,
+            @RequestParam(required = false, defaultValue = "false")
+                    final boolean allowParallelRun) {
         try {
-            final var result = jobControllerService.startJobManual(jobIdOrClassName, forceRun);
+            final var result =
+                    jobControllerService.startJobManual(
+                            jobIdOrClassName, forceRun, allowParallelRun);
             if (!result.queued()) {
                 return ResponseEntity.badRequest()
                         .body(new QueueSubmissionFailure(result.notQueuedReason()));

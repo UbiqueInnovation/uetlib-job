@@ -197,7 +197,7 @@ class JobControllerServiceTest {
         stuballowParallelRunChecks(true, new JobProperties(List.of()));
         when(jobDataService.setAllowQueuedRunToallowParallelRun(5)).thenReturn(true);
 
-        assertTrue(service.runQueuedallowParallelRun(5).success());
+        assertTrue(service.runQueuedAllowParallelRun(5).success());
         verify(jobDataService).setAllowQueuedRunToallowParallelRun(5);
     }
 
@@ -205,7 +205,7 @@ class JobControllerServiceTest {
     void runQueuedallowParallelRunReportsFailureWhenTheRowIsNotFound() {
         when(jobDataService.findQueuedRunsByIds(List.of(5))).thenReturn(List.of());
 
-        assertFalse(service.runQueuedallowParallelRun(5).success());
+        assertFalse(service.runQueuedAllowParallelRun(5).success());
         verify(jobDataService, never()).setAllowQueuedRunToallowParallelRun(anyInt());
     }
 
@@ -213,7 +213,7 @@ class JobControllerServiceTest {
     void runQueuedallowParallelRunReportsFailureWhenTheJobIsDisabled() {
         stuballowParallelRunChecks(false, new JobProperties(List.of()));
 
-        assertFalse(service.runQueuedallowParallelRun(5).success());
+        assertFalse(service.runQueuedAllowParallelRun(5).success());
         verify(jobDataService, never()).setAllowQueuedRunToallowParallelRun(anyInt());
     }
 
@@ -229,7 +229,7 @@ class JobControllerServiceTest {
                                                         JobManualTriggerMode
                                                                 .REPLAY_RUN_ALLOWED)))));
 
-        assertFalse(service.runQueuedallowParallelRun(5).success());
+        assertFalse(service.runQueuedAllowParallelRun(5).success());
         verify(jobDataService, never()).setAllowQueuedRunToallowParallelRun(anyInt());
     }
 
@@ -239,7 +239,7 @@ class JobControllerServiceTest {
         stuballowParallelRunChecks(true, new JobProperties(List.of()));
         when(jobDataService.setAllowQueuedRunToallowParallelRun(5)).thenReturn(false);
 
-        assertFalse(service.runQueuedallowParallelRun(5).success());
+        assertFalse(service.runQueuedAllowParallelRun(5).success());
     }
 
     private void stuballowParallelRunChecks(final boolean enabled, final JobProperties properties) {
@@ -255,15 +255,15 @@ class JobControllerServiceTest {
     void startJobManualQueuesANewRunWhenEnabledAndAllowed()
             throws ManualTriggerNotAllowedException {
         when(jobService.getJobClassOrThrow(TestJob.class.getCanonicalName()))
-                .thenAnswer(invocation -> TestJob.class);
+                .thenAnswer(_ -> TestJob.class);
         when(jobService.instantiateJob(TestJob.class)).thenReturn(new TestJob());
         when(jobService.getProperties(any(TestJob.class))).thenReturn(new JobProperties(List.of()));
         when(jobService.isEnabled(TestJob.class.getCanonicalName())).thenReturn(true);
         when(jobService.jobClassAndIdOrThrow(TestJob.class)).thenReturn(JOB);
         final var queued = new QueueNewRunResult(queuedRun(1), true);
-        when(jobService.tryQueueNewRun(eq(JOB), any())).thenReturn(queued);
+        when(jobService.tryQueueNewRun(eq(JOB), any(), eq(false))).thenReturn(queued);
 
-        final var result = service.startJobManual(TestJob.class.getCanonicalName(), false);
+        final var result = service.startJobManual(TestJob.class.getCanonicalName(), false, false);
 
         assertEquals(queued, result);
     }
@@ -271,21 +271,21 @@ class JobControllerServiceTest {
     @Test
     void startJobManualThrowsWhenTheJobIsDisabled() {
         when(jobService.getJobClassOrThrow(TestJob.class.getCanonicalName()))
-                .thenAnswer(invocation -> TestJob.class);
+                .thenAnswer(_ -> TestJob.class);
         when(jobService.instantiateJob(TestJob.class)).thenReturn(new TestJob());
         when(jobService.getProperties(any(TestJob.class))).thenReturn(new JobProperties(List.of()));
         when(jobService.isEnabled(TestJob.class.getCanonicalName())).thenReturn(false);
 
         assertThrows(
                 ManualTriggerNotAllowedException.class,
-                () -> service.startJobManual(TestJob.class.getCanonicalName(), false));
-        verify(jobService, never()).tryQueueNewRun(any(), any());
+                () -> service.startJobManual(TestJob.class.getCanonicalName(), false, false));
+        verify(jobService, never()).tryQueueNewRun(any(), any(), eq(false));
     }
 
     @Test
     void startJobManualThrowsWhenManualTriggerModeDisallowsIt() {
         when(jobService.getJobClassOrThrow(TestJob.class.getCanonicalName()))
-                .thenAnswer(invocation -> TestJob.class);
+                .thenAnswer(_ -> TestJob.class);
         when(jobService.instantiateJob(TestJob.class)).thenReturn(new TestJob());
         when(jobService.getProperties(any(TestJob.class)))
                 .thenReturn(
@@ -300,13 +300,13 @@ class JobControllerServiceTest {
 
         assertThrows(
                 ManualTriggerNotAllowedException.class,
-                () -> service.startJobManual(TestJob.class.getCanonicalName(), false));
-        verify(jobService, never()).tryQueueNewRun(any(), any());
+                () -> service.startJobManual(TestJob.class.getCanonicalName(), false, false));
+        verify(jobService, never()).tryQueueNewRun(any(), any(), eq(false));
     }
 
     @Test
     void jobInfoReflectsTheJobsConfiguration() {
-        when(jobService.getJobClassOrThrow(JOB)).thenAnswer(invocation -> TestJob.class);
+        when(jobService.getJobClassOrThrow(JOB)).thenAnswer(_ -> TestJob.class);
         when(jobService.instantiateJob(TestJob.class)).thenReturn(new TestJob());
         when(jobService.getProperties(any(TestJob.class))).thenReturn(new JobProperties(List.of()));
         when(jobService.isEnabled(TestJob.class.getCanonicalName())).thenReturn(true);
@@ -335,11 +335,11 @@ class JobControllerServiceTest {
 
     @Test
     void cancelJobRunReportsSuccessWhenJobServiceCancelsIt() {
-        final var jobRun = jobRun(7, JobRunState.BUSY);
-        when(jobDataService.findJobRunById(7)).thenReturn(Optional.of(jobRun));
+        final var jobRun = jobRun(6, JobRunState.BUSY);
+        when(jobDataService.findJobRunById(6)).thenReturn(Optional.of(jobRun));
         when(jobService.cancel(jobRun)).thenReturn(true);
 
-        assertTrue(service.cancelJobRun(7).success());
+        assertTrue(service.cancelJobRun(6).success());
     }
 
     @Test

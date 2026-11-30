@@ -73,8 +73,8 @@ class TriggerCoordinatorServiceTest {
         verify(cronService).onStartup(eq(1), eq(CRON), eq(JOB_CLASS_AND_ID), fireCaptor.capture());
         fireCaptor.getValue().accept(new JobRunArguments());
 
-        verify(jobService).queueNewRunAsPrimary(eq(INSTANCE_NAME), eq(JOB_CLASS_AND_ID), any());
-        verify(jobService, never()).queueNewRun(any(), any());
+        verify(jobService)
+                .queueNewRunAsPrimary(eq(INSTANCE_NAME), eq(JOB_CLASS_AND_ID), any(), eq(false));
     }
 
     @Test

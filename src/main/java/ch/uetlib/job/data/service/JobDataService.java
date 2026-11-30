@@ -283,8 +283,17 @@ public class JobDataService {
             final String versionTag,
             final JobRunArguments arguments,
             final Set<JobRunnerTaint> taints,
-            final JobQueueBehavior queueBehavior) {
-        return tryQueueNewRun(jobId, priority, versionTag, arguments, taints, queueBehavior).run();
+            final JobQueueBehavior queueBehavior,
+            final boolean allowParallelRun) {
+        return tryQueueNewRun(
+                        jobId,
+                        priority,
+                        versionTag,
+                        arguments,
+                        taints,
+                        queueBehavior,
+                        allowParallelRun)
+                .run();
     }
 
     /** Queues a new run, unless {@code queueBehavior} keeps a waiting or running one instead. */
@@ -295,7 +304,8 @@ public class JobDataService {
             final String versionTag,
             final JobRunArguments arguments,
             final Set<JobRunnerTaint> taints,
-            final JobQueueBehavior queueBehavior) {
+            final JobQueueBehavior queueBehavior,
+            final boolean allowParallelRun) {
         final var blockingStates =
                 switch (queueBehavior) {
                     case DISCARD_NEW -> Set.of(QUEUED, CLAIMED);
@@ -325,7 +335,8 @@ public class JobDataService {
                     Set.of(jobId), Set.of(QUEUED));
         }
         final var queuedRunEntity =
-                new JobQueuedRunEntity(jobId, priority, versionTag, arguments, taints);
+                new JobQueuedRunEntity(
+                        jobId, priority, versionTag, arguments, taints, allowParallelRun);
         return new QueueNewRunResult(
                 jobQueuedRunRepository.save(queuedRunEntity).toJobQueuedRun(), true);
     }
@@ -1116,12 +1127,20 @@ public class JobDataService {
             final String versionTag,
             final JobRunArguments arguments,
             final Set<JobRunnerTaint> taints,
-            final JobQueueBehavior queueBehavior) {
+            final JobQueueBehavior queueBehavior,
+            final boolean allowParallelRun) {
         if (!holdsPrimaryLease(daemonName)) {
             return Optional.empty();
         }
         return Optional.of(
-                queueNewRun(jobId, priority, versionTag, arguments, taints, queueBehavior));
+                queueNewRun(
+                        jobId,
+                        priority,
+                        versionTag,
+                        arguments,
+                        taints,
+                        queueBehavior,
+                        allowParallelRun));
     }
 
     /** Deletes the instance, handing a held lease to {@code handOverTo} in the same transaction. */

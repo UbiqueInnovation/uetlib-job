@@ -17,7 +17,12 @@ class JobQueuedRunEntityTest {
     void theQueuedConstructorStartsInQueuedStateWithoutARunYet() {
         final var entity =
                 new JobQueuedRunEntity(
-                        1, 3, "1.0.0", new JobRunArguments(), Set.of(new JobRunnerTaint("gpu")));
+                        1,
+                        3,
+                        "1.0.0",
+                        new JobRunArguments(),
+                        Set.of(new JobRunnerTaint("gpu")),
+                        false);
 
         ReflectionTestUtils.setField(entity, "jobQueuedRunId", 42);
         ReflectionTestUtils.setField(entity, "createdAt", java.time.Instant.now());
@@ -49,7 +54,7 @@ class JobQueuedRunEntityTest {
     @Test
     void setRunIdTransitionsToRunning() {
         final var entity =
-                new JobQueuedRunEntity(1, null, "1.0.0", new JobRunArguments(), Set.of());
+                new JobQueuedRunEntity(1, null, "1.0.0", new JobRunArguments(), Set.of(), false);
         ReflectionTestUtils.setField(entity, "jobQueuedRunId", 44);
         ReflectionTestUtils.setField(entity, "createdAt", java.time.Instant.now());
         ReflectionTestUtils.setField(entity, "updatedAt", java.time.Instant.now());

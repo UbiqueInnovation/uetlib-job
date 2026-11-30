@@ -243,7 +243,8 @@ public class TriggerCoordinatorService {
                     jobService.queueNewRunAsPrimary(
                             instanceIdentity.name(),
                             jobService.jobClassAndIdOrThrow(jobClass),
-                            jobRunArguments);
+                            jobRunArguments,
+                            false);
             if (queued.isEmpty()) {
                 logger.debug(
                         "Not queueing job {}: this instance does not hold the primary lease.",

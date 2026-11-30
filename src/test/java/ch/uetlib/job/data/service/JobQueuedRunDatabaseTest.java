@@ -48,7 +48,8 @@ class JobQueuedRunDatabaseTest extends BaseJobDatabaseTest {
                         "1.0.0",
                         new JobRunArguments(),
                         Set.of(),
-                        JobQueueBehavior.ALLOW_MULTIPLE);
+                        JobQueueBehavior.ALLOW_MULTIPLE,
+                        false);
         final var claimed =
                 jobDataService.queueNewRun(
                         TEST_JOB_ID,
@@ -56,7 +57,8 @@ class JobQueuedRunDatabaseTest extends BaseJobDatabaseTest {
                         "1.0.0",
                         new JobRunArguments(),
                         Set.of(),
-                        JobQueueBehavior.ALLOW_MULTIPLE);
+                        JobQueueBehavior.ALLOW_MULTIPLE,
+                        false);
         jobDataService.claimQueuedRun(claimed, "test-runner");
 
         final var page = jobDataService.findQueuedRunsPage(PageRequest.of(0, 10));
@@ -79,7 +81,8 @@ class JobQueuedRunDatabaseTest extends BaseJobDatabaseTest {
                         "1.0.0",
                         new JobRunArguments(),
                         Set.of(),
-                        JobQueueBehavior.ALLOW_MULTIPLE);
+                        JobQueueBehavior.ALLOW_MULTIPLE,
+                        false);
         final var high =
                 jobDataService.queueNewRun(
                         TEST_JOB_ID,
@@ -87,7 +90,8 @@ class JobQueuedRunDatabaseTest extends BaseJobDatabaseTest {
                         "1.0.0",
                         new JobRunArguments(),
                         Set.of(),
-                        JobQueueBehavior.ALLOW_MULTIPLE);
+                        JobQueueBehavior.ALLOW_MULTIPLE,
+                        false);
 
         final var page = jobDataService.findQueuedRunsPage(PageRequest.of(0, 10));
 
@@ -108,7 +112,8 @@ class JobQueuedRunDatabaseTest extends BaseJobDatabaseTest {
                                         "1.0.0",
                                         new JobRunArguments(),
                                         Set.of(),
-                                        JobQueueBehavior.ALLOW_MULTIPLE))
+                                        JobQueueBehavior.ALLOW_MULTIPLE,
+                                        false))
                         .toList();
 
         final var firstPage = jobDataService.findQueuedRunsPage(PageRequest.of(0, 2));
@@ -207,7 +212,8 @@ class JobQueuedRunDatabaseTest extends BaseJobDatabaseTest {
                         "1.0.0",
                         new JobRunArguments(),
                         Set.of(),
-                        JobQueueBehavior.ALLOW_MULTIPLE);
+                        JobQueueBehavior.ALLOW_MULTIPLE,
+                        false);
         final var allowParallelRun = queueOne();
         jobDataService.setAllowQueuedRunToallowParallelRun(allowParallelRun.jobQueuedRunId());
 
@@ -240,13 +246,15 @@ class JobQueuedRunDatabaseTest extends BaseJobDatabaseTest {
     void setAllowQueuedRunToallowParallelRunNeverMarksAHandoffContinuation() {
         final var continuation = queueHandoffContinuation();
 
-        assertFalse(jobDataService.setAllowQueuedRunToallowParallelRun(continuation.jobQueuedRunId()));
+        assertFalse(
+                jobDataService.setAllowQueuedRunToallowParallelRun(continuation.jobQueuedRunId()));
         assertFalse(findInQueue(continuation.jobQueuedRunId()).orElseThrow().allowParallelRun());
     }
 
     @Test
     void aHandoffContinuationDropsallowParallelRun() {
-        // Allow-parallel-run applies to fresh runs only; how continuations of a allow-parallel-run run behave is still
+        // Allow-parallel-run applies to fresh runs only; how continuations of a allow-parallel-run
+        // run behave is still
         // to be decided, so for now they are dispatched like any other continuation.
         final var runningRunId = queueClaimAndRunToRunning();
         jobJdbcTemplate.update(
@@ -364,7 +372,8 @@ class JobQueuedRunDatabaseTest extends BaseJobDatabaseTest {
                 "1.0.0",
                 new JobRunArguments(),
                 Set.of(),
-                JobQueueBehavior.REPLACE_RUN);
+                JobQueueBehavior.REPLACE_RUN,
+                false);
 
         assertTrue(
                 findInQueue(runningRunId).isPresent(),
@@ -382,7 +391,8 @@ class JobQueuedRunDatabaseTest extends BaseJobDatabaseTest {
                         "1.0.0",
                         new JobRunArguments(),
                         Set.of(),
-                        JobQueueBehavior.REPLACE_RUN);
+                        JobQueueBehavior.REPLACE_RUN,
+                        false);
 
         final var allRowsForJob = allQueueRowsForJob();
         assertEquals(
@@ -408,7 +418,8 @@ class JobQueuedRunDatabaseTest extends BaseJobDatabaseTest {
                 "1.0.0",
                 new JobRunArguments(),
                 Set.of(),
-                JobQueueBehavior.REPLACE_RUN);
+                JobQueueBehavior.REPLACE_RUN,
+                false);
 
         assertTrue(findInQueue(previouslyQueued.jobQueuedRunId()).isEmpty());
     }
@@ -426,7 +437,8 @@ class JobQueuedRunDatabaseTest extends BaseJobDatabaseTest {
                         "1.0.0",
                         new JobRunArguments(),
                         Set.of(),
-                        JobQueueBehavior.REPLACE_RUN);
+                        JobQueueBehavior.REPLACE_RUN,
+                        false);
 
         final var claimedRow =
                 allQueueRowsForJob().stream()
@@ -527,7 +539,8 @@ class JobQueuedRunDatabaseTest extends BaseJobDatabaseTest {
                         "1.0.0",
                         new JobRunArguments(),
                         Set.of(),
-                        JobQueueBehavior.ALLOW_MULTIPLE);
+                        JobQueueBehavior.ALLOW_MULTIPLE,
+                        false);
 
         final var allRowsForJob = allQueueRowsForJob();
         assertEquals(
@@ -549,7 +562,8 @@ class JobQueuedRunDatabaseTest extends BaseJobDatabaseTest {
                         "1.0.0",
                         new JobRunArguments(),
                         Set.of(),
-                        JobQueueBehavior.DISCARD_NEW);
+                        JobQueueBehavior.DISCARD_NEW,
+                        false);
 
         assertFalse(result.queued());
         assertEquals(previouslyQueued.jobQueuedRunId(), result.run().jobQueuedRunId());
@@ -568,7 +582,8 @@ class JobQueuedRunDatabaseTest extends BaseJobDatabaseTest {
                         "1.0.0",
                         new JobRunArguments(),
                         Set.of(),
-                        JobQueueBehavior.DISCARD_NEW);
+                        JobQueueBehavior.DISCARD_NEW,
+                        false);
 
         assertTrue(result.queued());
         assertEquals(
@@ -587,7 +602,8 @@ class JobQueuedRunDatabaseTest extends BaseJobDatabaseTest {
                         "1.0.0",
                         new JobRunArguments(),
                         Set.of(),
-                        JobQueueBehavior.DISCARD_IF_RUNNING);
+                        JobQueueBehavior.DISCARD_IF_RUNNING,
+                        false);
 
         assertFalse(result.queued());
         assertEquals(runningRunId, result.run().jobQueuedRunId());
@@ -789,7 +805,8 @@ class JobQueuedRunDatabaseTest extends BaseJobDatabaseTest {
                 "1.0.0",
                 new JobRunArguments(),
                 Set.of(),
-                JobQueueBehavior.REPLACE_RUN);
+                JobQueueBehavior.REPLACE_RUN,
+                false);
 
         assertTrue(
                 findInQueue(continuation.jobQueuedRunId()).isPresent(),
@@ -810,7 +827,8 @@ class JobQueuedRunDatabaseTest extends BaseJobDatabaseTest {
                         "1.0.0",
                         new JobRunArguments(),
                         Set.of(),
-                        JobQueueBehavior.DISCARD_NEW);
+                        JobQueueBehavior.DISCARD_NEW,
+                        false);
 
         assertNotEquals(continuation.jobQueuedRunId(), queued.jobQueuedRunId());
         assertNull(queued.jobRunId(), "a genuinely new run was queued, not the continuation");
@@ -902,7 +920,8 @@ class JobQueuedRunDatabaseTest extends BaseJobDatabaseTest {
                 "1.0.0",
                 new JobRunArguments(),
                 Set.of(),
-                JobQueueBehavior.ALLOW_MULTIPLE);
+                JobQueueBehavior.ALLOW_MULTIPLE,
+                false);
     }
 
     private int queueClaimAndRunToRunning() {

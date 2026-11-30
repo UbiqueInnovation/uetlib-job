@@ -293,7 +293,8 @@ class JobExecutorServiceTest {
 
     @Test
     void aFreshRunWaitsForAnOlderRunStillUnderWayAfterTheLatestRunEnded() {
-        // A allow-parallel-run run started next to an older run and finished first: the latest run is done,
+        // A allow-parallel-run run started next to an older run and finished first: the latest run
+        // is done,
         // but the older one is still going, so a normal run must keep waiting.
         stubStartChecks(new JobProperties(List.of()), Optional.of(finishedLastRun()));
         when(jobService.hasRunningJobRun(JOB.id())).thenReturn(true);
@@ -310,7 +311,8 @@ class JobExecutorServiceTest {
 
     @Test
     void aDispatchedDedicatedRunIsNotCheckedForParallelRunsAgain() {
-        // The dispatcher already approved the row, possibly as allow-parallel-run, which this process never
+        // The dispatcher already approved the row, possibly as allow-parallel-run, which this
+        // process never
         // learns of.
         stubHappyPath();
         when(jobService.findJobId(TestJob.class)).thenReturn(Optional.of(JOB.id()));

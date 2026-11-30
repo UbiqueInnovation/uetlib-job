@@ -82,13 +82,15 @@ public class JobQueuedRunEntity {
             final @Nullable Integer priority,
             final String versionTag,
             final JobRunArguments jobRunArguments,
-            final Set<JobRunnerTaint> taints) {
+            final Set<JobRunnerTaint> taints,
+            final boolean allowParallelRun) {
         this.jobId = jobId;
         this.priority = priority;
         this.versionTag = versionTag;
         this.queueState = JobRunQueueState.QUEUED;
         this.taints = taints.stream().map(JobRunnerTaint::value).collect(Collectors.toSet());
         this.jobRunArguments = jobRunArguments;
+        this.allowParallelRun = allowParallelRun;
     }
 
     /**
