@@ -105,7 +105,10 @@ public class TriggerCoordinatorService {
     private record PendingTrigger(
             Trigger trigger, JobClassAndId job, Class<? extends Job> jobClass) {}
 
-    /** Whether this instance competes for the lease: it has the profile and triggers enabled. */
+    /**
+     * Whether this instance competes for the lease: it lacks {@code job-no-primary} and triggers
+     * are enabled.
+     */
     public boolean isPrimaryCandidate() {
         return !allTriggersDisabled;
     }

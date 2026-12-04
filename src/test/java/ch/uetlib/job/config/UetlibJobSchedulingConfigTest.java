@@ -1,5 +1,7 @@
 package ch.uetlib.job.config;
 
+import static ch.uetlib.job.service.triggers.TriggerCoordinatorService.NO_PRIMARY_PROFILE;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import org.junit.jupiter.api.Test;
@@ -11,13 +13,13 @@ class UetlibJobSchedulingConfigTest {
 
     @Test
     void schedulingIsEnabledOnAPrimaryInstance() {
-        assertTrue(schedulingEnabledWith("test", "job-primary-triggers"));
+        assertTrue(schedulingEnabledWith("test"));
     }
 
     @Test
     void schedulingIsEnabledOnANonPrimaryInstance() {
         // The regression: these instances still dispatch the queue and reconcile it.
-        assertTrue(schedulingEnabledWith("test"));
+        assertTrue(schedulingEnabledWith("test", NO_PRIMARY_PROFILE));
     }
 
     @Test

@@ -25,17 +25,23 @@ class TriggerCoordinatorServiceProfileTest {
     }
 
     @Test
-    void matchesOnAPrimaryInstanceWithTriggersEnabled() {
-        assertFalse(matches(TriggerCoordinatorService.NO_PRIMARY_PROFILE));
-    }
-
-    @Test
-    void doesNotMatchWithNeitherProfileActive() {
+    void matchesOnADaemonWithoutProfiles() {
         assertTrue(matches());
     }
 
     @Test
-    void doesNotMatchOnADedicatedJobRunPodEvenWithoutTriggersEnabled() {
+    void matchesWithTriggersDisabled() {
+        // job-disable-triggers keeps the coordinator (and status API) but stops it competing.
+        assertTrue(matches(TriggerCoordinatorService.JOB_DISABLE_TRIGGERS_PROFILE));
+    }
+
+    @Test
+    void doesNotMatchWithTheNoPrimaryProfile() {
+        assertFalse(matches(TriggerCoordinatorService.NO_PRIMARY_PROFILE));
+    }
+
+    @Test
+    void doesNotMatchOnADedicatedJobRunPod() {
         assertFalse(matches("job-run"));
     }
 

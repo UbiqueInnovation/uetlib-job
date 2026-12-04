@@ -229,7 +229,7 @@ class JobDaemonRegistrationServiceTest {
         return instance(name, true, false, startedAt);
     }
 
-    /** An instance without {@code job-primary-triggers}: it runs jobs but never takes the lease. */
+    /** An instance with {@code job-no-primary}: it runs jobs but never takes the lease. */
     private static JobDaemon worker(final String name, final Instant startedAt) {
         return instance(name, false, false, startedAt);
     }

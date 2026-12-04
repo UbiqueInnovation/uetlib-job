@@ -1,6 +1,10 @@
 # CHANGELOG
 
-## 6.2.0 - UNRELEASED
+## 6.2.1
+
+- Final removal of last leftover `job-primary-triggers` mentions.
+
+## 6.2.0
 
 - Remove `job-primary-triggers` profile in favor of `job-no-primary`. If upgrading from `<6.0.0`, ignore this and the
   respective breaking change.
@@ -128,7 +132,7 @@
 ### Migration
 
 - Apply `update_uetlib_6_0_0.sql` to create the queue and daemon tables.
-- Add `job-primary-triggers` to the profiles of instances eligible to coordinate triggers.
+- **(Outdated since `6.2.0`)** Add `job-primary-triggers` to the profiles of instances eligible to coordinate triggers.
 - Applications with multiple datasources must supply the appropriate `JobQueueDataSourceProvider` and/or
   `PgListenJobTriggerDataSourceProvider` beans. Single-datasource applications need no additional beans.
 - Run the public OpenRewrite migration, review its changes, then build and test the application:

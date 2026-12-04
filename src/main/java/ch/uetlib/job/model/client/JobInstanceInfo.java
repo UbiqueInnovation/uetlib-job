@@ -16,7 +16,7 @@ import java.util.List;
 /**
  * A live instance, as it last checked in (SCHEDULING.md §1).
  *
- * @param primaryCandidate has the {@code job-primary-triggers} profile, so it may take the lease
+ * @param primaryCandidate may take the lease
  * @param primary holds the primary lease: its triggers queue runs
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)

@@ -20,14 +20,14 @@ Nothing runs a job directly; everything goes through a queue row.
 
 - **Triggers** **[project configures, library executes]** - `CronTrigger`, `FixedRateTrigger`, `PgListenTrigger`,
   `DatabaseSubmissionTrigger`, ..., declared via `Job#triggersConfig()` or the status API. `TriggerCoordinatorService`
-  fires them on instances with the `job-primary-triggers` profile. The only thing that queues runs on a schedule.
+  fires them on every daemon without the `job-no-primary` profile. The only thing that queues runs on a schedule.
 - **Manual start / replay** **[project calls the API]** - `POST /job/{id}/start`, `/job/start_all`,
   `/job/{id}/replay_run[/{jobRunId}]` (§9).
 - **`--job <class> [--run <id>]`** **[library]** - a dedicated process that executes exactly one run and exits (§3).
   It records its run as `RUNNING` in the queue before starting it; with `--run`, the dispatching instance already has.
 
-**Exactly one primary [library].** Every instance with `job-primary-triggers` registers its triggers, but only the
-holder of the *primary lease* queues runs from them. The lease is `t_job_daemon.primary_slot`, a `UNIQUE` column, so
+**Exactly one primary [library].** Every daemon is a primary candidate and registers its triggers, unless it has the
+`job-no-primary` or `job-disable-triggers` profile; only the holder of the *primary lease* queues runs from them. The lease is `t_job_daemon.primary_slot`, a `UNIQUE` column, so
 the database rules out a second holder. Every fire checks the lease under a shared row lock, in the same transaction as
 the insert - an instance that has lost the lease can never queue.
 
@@ -140,8 +140,9 @@ not know, after `runner.unknown-job.timeout` (5m).
 
 ## 9. Where the status endpoints live
 
-The status API (`/v1/status/**`) and its log websocket run only on instances with `job-primary-triggers` - normally
-one; route `/v1/status` there. Dispatch is unaffected: every instance polls the queue and runs jobs.
+The status API (`/v1/status/**`) and its log websocket run on every daemon without the `job-no-primary` profile. Give
+`job-no-primary` to instances that should only run jobs, and route `/v1/status` to the others. Dispatch is unaffected:
+every instance polls the queue and runs jobs.
 
 `GET /v1/status/instances` lists the live instances and the lease holder; every status response names the instance
 that served it in `X-Job-Instance`.
@@ -150,6 +151,7 @@ that served it in `X-Job-Instance`.
 
 - **Library:** the queue, dispatch, claiming and reconciliation; the instance registry and primary lease; the runners;
   the `--job` entry point; the status API.
-- **Project, required:** `Job` implementations, and the `job-primary-triggers` profile on at least one instance.
-- **Project, optional:** `runner.instance.name` (default `HOSTNAME`), `runner.instance.taints`, triggers, priority,
+- **Project, required:** `Job` implementations, and at least one instance without the `job-no-primary` and
+  `job-disable-triggers` profiles.
+- **Project, optional:** `job-no-primary` on worker-only instances, `runner.instance.name` (default `HOSTNAME`), `runner.instance.taints`, triggers, priority,
   runner group, timeouts, `K8S_*` pod settings, `BaseStateJob` subclasses.

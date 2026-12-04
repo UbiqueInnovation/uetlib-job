@@ -31,7 +31,7 @@ class JobSinglePrimaryInstanceCheckTest {
     }
 
     @Test
-    void failsWhenNoInstanceHasTheProfile() {
+    void failsWhenNoInstanceIsAPrimaryCandidate() {
         // Nothing fires, and only a non-primary instance is left to notice - which is why this
         // runs on every instance and reads the shared table.
         stubLiveInstances(worker("pod-a"));

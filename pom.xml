@@ -280,7 +280,7 @@
                                 <exclude>**/*DatabaseTest.java</exclude>
                             </excludes>
                             <argLine>
-                                @{argLine} -Dspring.profiles.active=test,no-security,job-primary-triggers,job-disable-triggers
+                                @{argLine} -Dspring.profiles.active=test,no-security,job-disable-triggers
                             </argLine>
                         </configuration>
                     </execution>
@@ -294,7 +294,7 @@
                                 <include>**/*DatabaseTest.java</include>
                             </includes>
                             <argLine>
-                                @{argLine} -Dspring.profiles.active=test,no-security,postgres,job-primary-triggers,job-disable-triggers
+                                @{argLine} -Dspring.profiles.active=test,no-security,postgres,job-disable-triggers
                             </argLine>
                         </configuration>
                     </execution>
@@ -308,7 +308,7 @@
                                 <include>**/*DatabaseTest.java</include>
                             </includes>
                             <argLine>
-                                @{argLine} -Dspring.profiles.active=test,no-security,mysql,job-primary-triggers,job-disable-triggers
+                                @{argLine} -Dspring.profiles.active=test,no-security,mysql,job-disable-triggers
                             </argLine>
                         </configuration>
                     </execution>
@@ -322,7 +322,7 @@
                                 <include>**/*DatabaseTest.java</include>
                             </includes>
                             <argLine>
-                                @{argLine} -Dspring.profiles.active=test,no-security,mariadb,job-primary-triggers,job-disable-triggers
+                                @{argLine} -Dspring.profiles.active=test,no-security,mariadb,job-disable-triggers
                             </argLine>
                         </configuration>
                     </execution>

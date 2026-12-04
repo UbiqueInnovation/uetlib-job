@@ -91,6 +91,17 @@ class TriggerCoordinatorServiceTest {
     }
 
     @Test
+    void anInstanceWithTheNoPrimaryProfileDoesNotCompeteForTheLease() {
+        final var environment = environment();
+        environment.addActiveProfile(TriggerCoordinatorService.NO_PRIMARY_PROFILE);
+        final var noPrimary =
+                new TriggerCoordinatorService(
+                        jobDataService, jobService, IDENTITY, List.of(), environment);
+
+        assertFalse(noPrimary.isPrimaryCandidate());
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void preparingReconcilesAndMarksStartedWithoutSchedulingAnyTrigger() {
         // A FixedRateTrigger fires as soon as it is scheduled; without the lease by then, that
