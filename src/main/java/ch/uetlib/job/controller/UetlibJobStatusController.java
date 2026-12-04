@@ -1,8 +1,8 @@
 package ch.uetlib.job.controller;
 
 import static ch.uetlib.db.data.sort.PageableUtil.toPageableWithDefaultDirection;
-import static ch.uetlib.job.service.triggers.TriggerCoordinatorService.NO_PRIMARY_PROFILE;
 
+import ch.uetlib.job.config.JobProfiles;
 import ch.uetlib.job.exception.ManualTriggerNotAllowedException;
 import ch.uetlib.job.model.JobRunState;
 import ch.uetlib.job.model.client.*;
@@ -39,7 +39,7 @@ import java.util.*;
 @RestController
 @Validated
 @ValidateResponse
-@Profile("!job-run & !" + NO_PRIMARY_PROFILE)
+@Profile(JobProfiles.PRIMARY_CANDIDATE)
 @RequestMapping(value = "/v1/status", produces = MediaType.APPLICATION_JSON_VALUE)
 @CrossOrigin(
         value = {

@@ -2,10 +2,17 @@ package ch.uetlib.job.service.triggers;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ch.uetlib.job.config.UetlibJobWebSocketConfig;
+import ch.uetlib.job.config.UetlibJobWebSocketHandler;
+import ch.uetlib.job.controller.UetlibJobStatusController;
+import ch.uetlib.job.service.controller.JobControllerService;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Profiles;
 import org.springframework.mock.env.MockEnvironment;
+
+import java.util.List;
 
 /**
  * Evaluates the real {@code @Profile} of {@link TriggerCoordinatorService} via reflection, as
@@ -25,8 +32,18 @@ class TriggerCoordinatorServiceProfileTest {
     }
 
     @Test
-    void matchesOnADaemonWithoutProfiles() {
-        assertTrue(matches());
+    void statusApiAndWebSocketUseTheSameProfileAsTriggerCoordination() {
+        for (final var component :
+                List.of(
+                        UetlibJobStatusController.class,
+                        JobControllerService.class,
+                        UetlibJobWebSocketConfig.class,
+                        UetlibJobWebSocketHandler.class)) {
+            assertArrayEquals(
+                    ANNOTATION_VALUE,
+                    component.getAnnotation(Profile.class).value(),
+                    component.getSimpleName());
+        }
     }
 
     @Test
@@ -36,12 +53,17 @@ class TriggerCoordinatorServiceProfileTest {
     }
 
     @Test
-    void doesNotMatchWithTheNoPrimaryProfile() {
+    void doesNotMatchOnAnOptedOutInstance() {
         assertFalse(matches(TriggerCoordinatorService.NO_PRIMARY_PROFILE));
     }
 
     @Test
-    void doesNotMatchOnADedicatedJobRunPod() {
+    void matchesWithNoProfileActive() {
+        assertTrue(matches());
+    }
+
+    @Test
+    void doesNotMatchOnADedicatedJobRunPodEvenWithoutTriggersEnabled() {
         assertFalse(matches("job-run"));
     }
 

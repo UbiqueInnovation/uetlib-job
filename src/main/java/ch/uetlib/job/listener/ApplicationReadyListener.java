@@ -1,5 +1,6 @@
 package ch.uetlib.job.listener;
 
+import ch.uetlib.job.config.JobProfiles;
 import ch.uetlib.job.service.instance.JobDaemonRegistrationService;
 import ch.uetlib.job.service.triggers.TriggerCoordinatorService;
 
@@ -19,8 +20,7 @@ import org.springframework.stereotype.Service;
 public class ApplicationReadyListener {
     private static final Logger logger = LoggerFactory.getLogger(ApplicationReadyListener.class);
 
-    private static final Profiles IS_PRIMARY_PROFILES =
-            Profiles.of("!job-run & !" + TriggerCoordinatorService.NO_PRIMARY_PROFILE);
+    private static final Profiles IS_PRIMARY_PROFILES = Profiles.of(JobProfiles.PRIMARY_CANDIDATE);
 
     private final Environment environment;
     private final ObjectProvider<TriggerCoordinatorService> triggerCoordinatorProvider;

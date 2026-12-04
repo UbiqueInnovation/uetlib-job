@@ -1,10 +1,10 @@
 package ch.uetlib.job.service.controller;
 
 import static ch.uetlib.core.utils.MapCollectors.toMap;
-import static ch.uetlib.job.service.triggers.TriggerCoordinatorService.NO_PRIMARY_PROFILE;
 
 import ch.uetlib.core.exception.ResourceNotFoundException;
 import ch.uetlib.job.Job;
+import ch.uetlib.job.config.JobProfiles;
 import ch.uetlib.job.data.service.JobDataService;
 import ch.uetlib.job.exception.ManualTriggerNotAllowedException;
 import ch.uetlib.job.model.JobClassAndId;
@@ -75,7 +75,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Service
-@Profile("!job-run & !" + NO_PRIMARY_PROFILE)
+@Profile(JobProfiles.PRIMARY_CANDIDATE)
 public class JobControllerService {
 
     private final Logger logger = LoggerFactory.getLogger(getClass());

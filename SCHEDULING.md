@@ -140,7 +140,7 @@ not know, after `runner.unknown-job.timeout` (5m).
 
 ## 9. Where the status endpoints live
 
-The status API (`/v1/status/**`) and its log websocket run on every daemon without the `job-no-primary` profile. Give
+The status API (`/v1/status/**`) and its log websocket run on instances without either the `job-run` or `job-no-primary` profile. Give
 `job-no-primary` to instances that should only run jobs, and route `/v1/status` to the others. Dispatch is unaffected:
 every instance polls the queue and runs jobs.
 

@@ -1,6 +1,7 @@
 package ch.uetlib.job.service.triggers;
 
 import ch.uetlib.job.Job;
+import ch.uetlib.job.config.JobProfiles;
 import ch.uetlib.job.data.service.JobDataService;
 import ch.uetlib.job.model.JobClassAndId;
 import ch.uetlib.job.model.JobRunArguments;
@@ -25,12 +26,12 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
-@Profile("!job-run & " + ("!" + TriggerCoordinatorService.NO_PRIMARY_PROFILE))
+@Profile(JobProfiles.PRIMARY_CANDIDATE)
 public class TriggerCoordinatorService {
 
     private static final Logger logger = LoggerFactory.getLogger(TriggerCoordinatorService.class);
 
-    public static final String NO_PRIMARY_PROFILE = "job-no-primary";
+    public static final String NO_PRIMARY_PROFILE = JobProfiles.NO_PRIMARY;
     public static final String JOB_DISABLE_TRIGGERS_PROFILE = "job-disable-triggers";
 
     private final boolean allTriggersDisabled;

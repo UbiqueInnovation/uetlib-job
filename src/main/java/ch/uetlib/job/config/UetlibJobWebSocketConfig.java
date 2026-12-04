@@ -1,7 +1,5 @@
 package ch.uetlib.job.config;
 
-import static ch.uetlib.job.service.triggers.TriggerCoordinatorService.NO_PRIMARY_PROFILE;
-
 import ch.uetlib.job.websocket.WebSocketEchoSubProtocolInterceptor;
 
 import org.springframework.context.annotation.Configuration;
@@ -13,7 +11,7 @@ import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry
 
 @Configuration
 @EnableWebSocket
-@Profile("!job-run & !" + NO_PRIMARY_PROFILE)
+@Profile(JobProfiles.PRIMARY_CANDIDATE)
 public class UetlibJobWebSocketConfig implements WebSocketConfigurer {
 
     private final UetlibJobWebSocketHandler webSocketHandler;

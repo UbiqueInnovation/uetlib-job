@@ -1,7 +1,5 @@
 package ch.uetlib.job.config;
 
-import static ch.uetlib.job.service.triggers.TriggerCoordinatorService.NO_PRIMARY_PROFILE;
-
 import ch.uetlib.job.exception.WebSocketException;
 import ch.uetlib.job.service.logs.LogService;
 
@@ -22,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 @Component
-@Profile("!job-run & !" + NO_PRIMARY_PROFILE)
+@Profile(JobProfiles.PRIMARY_CANDIDATE)
 public class UetlibJobWebSocketHandler extends TextWebSocketHandler {
 
     private static final Logger logger = LoggerFactory.getLogger(UetlibJobWebSocketHandler.class);
