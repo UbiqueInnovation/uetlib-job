@@ -22,11 +22,11 @@ import javax.sql.DataSource;
 
 /**
  * An existing database gets each version from its {@code updates/update_uetlib_*.sql}, a new one
- * from {@code V6_0_0__complete_setup.sql}; both must end up with the same schema. A fresh install
+ * from {@code V6_2_0__complete_setup.sql}; both must end up with the same schema. A fresh install
  * differs from the previous version only by the objects an update adds, so removing those from a
  * fresh install and running the update scripts since is the upgrade path - on every database.
  */
-class UpdateUetlib600DatabaseTest extends BaseJobDatabaseTest {
+class UpdateScriptsDatabaseTest extends BaseJobDatabaseTest {
 
     private static final List<String> TABLES = List.of("t_job_run_queue", "t_job_daemon");
 
