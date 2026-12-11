@@ -119,6 +119,12 @@ public class TriggerCoordinatorService {
         return started;
     }
 
+    public void onPrimaryLease(final boolean holdsLease) {
+        if (!allTriggersDisabled && started) {
+            triggerServices.values().forEach(service -> service.onPrimaryLease(holdsLease));
+        }
+    }
+
     /** How many triggers this instance actually registered - 0 means it fires nothing. */
     public int registeredTriggerCount() {
         return registeredTriggers.get();

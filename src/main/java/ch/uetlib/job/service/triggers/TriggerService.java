@@ -29,6 +29,9 @@ public interface TriggerService<T extends TriggerDefinition> {
 
     void removeTrigger(final int triggerId);
 
+    /** Perform an action when the pod receives/loses the primary lease */
+    default void onPrimaryLease(final boolean holdsLease) {}
+
     default TriggerType triggerType() {
         //noinspection unchecked
         final var genericType =

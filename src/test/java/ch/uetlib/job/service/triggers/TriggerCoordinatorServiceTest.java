@@ -133,6 +133,26 @@ class TriggerCoordinatorServiceTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void theLeaseStateReachesTheTriggerServicesOnlyOnceTheTriggersArePrepared() {
+        final TriggerService<CronTrigger> cronService = mock(TriggerService.class);
+        when(cronService.triggerType()).thenReturn(TriggerType.CRON);
+        final var leaseCoordinator =
+                new TriggerCoordinatorService(
+                        jobDataService, jobService, IDENTITY, List.of(cronService), environment());
+
+        leaseCoordinator.onPrimaryLease(true);
+        verify(cronService, never()).onPrimaryLease(anyBoolean());
+
+        when(jobDataService.getAllDbTriggersByJobId()).thenReturn(Map.of());
+        when(jobService.getAllJobClasses()).thenReturn(List.of());
+        leaseCoordinator.prepareTriggers();
+        leaseCoordinator.onPrimaryLease(true);
+
+        verify(cronService).onPrimaryLease(true);
+    }
+
+    @Test
     void schedulingWithoutPreparingFails() {
         assertThrows(IllegalStateException.class, coordinator::scheduleTriggers);
         assertFalse(coordinator.isStarted());

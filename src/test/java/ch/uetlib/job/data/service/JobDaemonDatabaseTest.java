@@ -9,8 +9,11 @@ import ch.uetlib.job.model.JobQueuedRun;
 import ch.uetlib.job.model.JobRunArguments;
 import ch.uetlib.job.model.entity.JobDaemonEntity;
 import ch.uetlib.job.model.properties.enums.JobQueueBehavior;
+import ch.uetlib.job.model.properties.enums.JobRunnerKey;
+import ch.uetlib.job.model.triggers.TriggerType;
 import ch.uetlib.job.service.inputs.JobRunInputManager;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -181,6 +184,29 @@ class JobDaemonDatabaseTest extends BaseJobDatabaseTest {
     }
 
     @Test
+    void findsWhenAFixedRateTriggerLastQueuedTheJob() {
+        assertTrue(jobDataService.findLastQueuedAt(TEST_JOB_ID, TriggerType.FIXED_RATE).isEmpty());
+        final var run =
+                jobDataService.createJobRun(
+                        TEST_JOB_ID,
+                        VERSION,
+                        JobRunnerKey.CURRENT,
+                        new JobRunArguments(false, TriggerType.FIXED_RATE, null, null, null));
+        assertClose(
+                run.startedAt(),
+                jobDataService.findLastQueuedAt(TEST_JOB_ID, TriggerType.FIXED_RATE).orElseThrow());
+
+        checkIn("pod-a", EARLIER);
+        takeLease("pod-a", EARLIER);
+        final var queued = queueAsPrimary("pod-a", TriggerType.FIXED_RATE).orElseThrow();
+        queueAsPrimary("pod-a", TriggerType.CRON).orElseThrow();
+        assertClose(
+                queued.createdAt(),
+                jobDataService.findLastQueuedAt(TEST_JOB_ID, TriggerType.FIXED_RATE).orElseThrow());
+        assertTrue(jobDataService.findLastQueuedAt(TEST_JOB_ID, TriggerType.RETRY).isEmpty());
+    }
+
+    @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void fireTimeChecksShareTheirLockWhileMovingTheLeaseWaitsForThem() throws Exception {
         // Committed rows and separate transactions: row locks only matter between transactions.
@@ -241,15 +267,26 @@ class JobDaemonDatabaseTest extends BaseJobDatabaseTest {
     }
 
     private Optional<JobQueuedRun> queueAsPrimary(final String daemonName) {
+        return queueAsPrimary(daemonName, null);
+    }
+
+    private Optional<JobQueuedRun> queueAsPrimary(
+            final String daemonName, final @Nullable TriggerType triggerType) {
         return jobDataService.queueNewRunIfPrimary(
                 daemonName,
                 TEST_JOB_ID,
                 null,
                 VERSION,
-                new JobRunArguments(),
+                new JobRunArguments(false, triggerType, null, null, null),
                 Set.of(),
                 JobQueueBehavior.ALLOW_MULTIPLE,
                 false);
+    }
+
+    private static void assertClose(final Instant expected, final Instant actual) {
+        assertTrue(
+                Duration.between(expected, actual).abs().compareTo(Duration.ofSeconds(1)) <= 0,
+                expected + " vs " + actual);
     }
 
     private Optional<JobDaemon> find(final String daemonName) {

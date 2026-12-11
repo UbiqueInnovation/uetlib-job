@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 6.2.2
+
+- Fixed-rate triggers fixed across lease moves (new rollouts, node drain).
+
 ## 6.2.1
 
 - Final removal of last leftover `job-primary-triggers` mentions.

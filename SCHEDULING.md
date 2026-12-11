@@ -35,6 +35,8 @@ the insert - an instance that has lost the lease can never queue.
   lease: from nobody, from a holder that stopped checking in (`instance.stale-after`, default 90s), or from one that
   started before it. A rollout thereby hands over without overlap or gap.
 - On shutdown the holder hands the lease to the newest other live candidate.
+- `FixedRateTrigger`s are scheduled only on the lease holder, first firing one period after the job was last queued
+  by a fixed-rate trigger (at once if overdue, not before `initialDelay`), so a lease move keeps their rhythm.
 - The holder purges rows of instances that stopped checking in (`instance.purge-after`, default 3× stale-after); an
   instance whose row is gone re-inserts it at its next check-in.
 - `JobSinglePrimaryInstanceCheck` fails on every instance when no live instance holds the lease. It reports through the

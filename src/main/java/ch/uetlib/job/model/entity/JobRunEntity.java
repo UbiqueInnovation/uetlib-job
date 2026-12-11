@@ -128,6 +128,11 @@ public class JobRunEntity {
     }
 
     @Nullable
+    public Instant createdAt() {
+        return createdAt;
+    }
+
+    @Nullable
     public Integer id() {
         return id;
     }
