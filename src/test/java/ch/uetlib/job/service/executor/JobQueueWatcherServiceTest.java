@@ -132,7 +132,7 @@ class JobQueueWatcherServiceTest {
 
         service.reconcileRunningQueuedRuns();
 
-        verify(jobDataService).deleteQueuedRunById(1);
+        verify(jobDataService).deleteRunningQueuedRun(1, 42);
     }
 
     @Test
@@ -144,7 +144,7 @@ class JobQueueWatcherServiceTest {
 
         service.reconcileRunningQueuedRuns();
 
-        verify(jobDataService).deleteQueuedRunById(1);
+        verify(jobDataService).deleteRunningQueuedRun(1, 42);
     }
 
     @Test
@@ -157,7 +157,7 @@ class JobQueueWatcherServiceTest {
 
         service.reconcileRunningQueuedRuns();
 
-        verify(jobDataService, never()).deleteQueuedRunById(anyInt());
+        verify(jobDataService, never()).deleteRunningQueuedRun(anyInt(), anyInt());
         verify(jobService, never()).updateJobRunState(any(), any(), any());
     }
 

@@ -27,31 +27,58 @@ public interface JobQueuedRunRepository
     List<JobQueuedRunEntity> findByJobIdAndQueueStateInOrderByCreatedAtAsc(
             int jobId, Collection<JobRunQueueState> queueStates);
 
+    // Deletes are single conditional statements to avoid TOCTOU / race condition issues.
+
     /**
      * Never deletes a {@code BaseStateJob} continuation, which would strand its run; callers must
      * also exclude {@code RUNNING}.
      */
-    long deleteByJobIdInAndJobRunIdIsNullAndQueueStateIn(
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(
+            """
+            DELETE FROM JobQueuedRunEntity j
+            WHERE j.jobId IN :jobIds AND j.jobRunId IS NULL AND j.queueState IN :states
+            """)
+    int deleteFreshRunsOfJobsInStates(
             Collection<Integer> jobIds, Collection<JobRunQueueState> states);
 
     /**
      * Deletes a single row only while it is still {@code state} <em>and</em> represents a fresh
      * run, so an admin delete cannot strand an in-flight {@code BaseStateJob} continuation.
      */
-    long deleteByJobQueuedRunIdAndJobRunIdIsNullAndQueueState(
-            int jobQueuedRunId, JobRunQueueState queueState);
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(
+            """
+            DELETE FROM JobQueuedRunEntity j
+            WHERE j.jobQueuedRunId = :id AND j.jobRunId IS NULL AND j.queueState = :state
+            """)
+    int deleteFreshRunIfInState(int id, JobRunQueueState state);
 
     Optional<JobQueuedRunEntity> findByJobRunIdAndQueueState(
             int jobRunId, JobRunQueueState queueState);
 
-    /**
-     * Only ever deletes a {@code QUEUED} row; a claimed one already has a runner, so cancel its job
-     * run instead.
-     */
-    long deleteByJobQueuedRunIdAndQueueState(int jobQueuedRunId, JobRunQueueState queueState);
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(
+            """
+            DELETE FROM JobQueuedRunEntity j
+            WHERE j.jobQueuedRunId = :id AND j.queueState = :state
+            """)
+    int deleteIfInState(int id, JobRunQueueState state);
 
     /** Deletes every row in the given state, regardless of job - for bulk acknowledge-all. */
-    long deleteByQueueState(JobRunQueueState queueState);
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("DELETE FROM JobQueuedRunEntity j WHERE j.queueState = :state")
+    int deleteAllInState(JobRunQueueState state);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(
+            """
+            DELETE FROM JobQueuedRunEntity j
+            WHERE j.jobQueuedRunId = :id
+              AND j.jobRunId = :jobRunId
+              AND j.queueState = ch.uetlib.job.model.queue.JobRunQueueState.RUNNING
+            """)
+    int deleteRunning(int id, int jobRunId);
 
     Optional<JobQueuedRunEntity> findFirstByOrderByCreatedAtAsc();
 

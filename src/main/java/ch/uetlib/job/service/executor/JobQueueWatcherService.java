@@ -117,11 +117,8 @@ public class JobQueueWatcherService {
 
         final var jobRun = runsById.get(jobRunId);
         if (jobRun == null || !jobRun.latestState().isRunning()) {
-            // The linked run has finished (or vanished); its RUNNING queue row is now stale.
-            // Nothing deletes a RUNNING row on completion - not its own runner, not whatever
-            // finished the run out of band (JobStateWatcher, KubernetesJobWatcher, a manual
-            // cancel) - so this is where it gets cleaned up.
-            jobDataService.deleteQueuedRunById(queuedRun.jobQueuedRunId());
+            // Linked run has finished (or vanished); RUNNING queue row stale.
+            jobDataService.deleteRunningQueuedRun(queuedRun.jobQueuedRunId(), jobRunId);
         }
     }
 

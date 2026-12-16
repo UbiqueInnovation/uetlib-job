@@ -332,8 +332,7 @@ public class JobDataService {
             // Only still-waiting rows of a fresh run. A CLAIMED row is already being submitted and
             // a row bound to a run is a BaseStateJob continuation - deleting either orphans or
             // strands its job run rather than stopping it.
-            jobQueuedRunRepository.deleteByJobIdInAndJobRunIdIsNullAndQueueStateIn(
-                    Set.of(jobId), Set.of(QUEUED));
+            jobQueuedRunRepository.deleteFreshRunsOfJobsInStates(Set.of(jobId), Set.of(QUEUED));
         }
         final var queuedRunEntity =
                 new JobQueuedRunEntity(
@@ -897,23 +896,18 @@ public class JobDataService {
     /** Deletes a single {@link JobRunQueueState#CANCELLED} row; returns whether there was one. */
     @Transactional
     public boolean acknowledgeQueuedRun(final int jobQueuedRunId) {
-        return jobQueuedRunRepository.deleteByJobQueuedRunIdAndQueueState(jobQueuedRunId, CANCELLED)
-                > 0;
+        return jobQueuedRunRepository.deleteIfInState(jobQueuedRunId, CANCELLED) > 0;
     }
 
     /** Acknowledges (deletes) every {@link JobRunQueueState#CANCELLED} row. Returns how many. */
     @Transactional
     public long acknowledgeAllCancelledQueuedRuns() {
-        return jobQueuedRunRepository.deleteByQueueState(CANCELLED);
+        return jobQueuedRunRepository.deleteAllInState(CANCELLED);
     }
 
-    /**
-     * Unconditional delete for internal cleanup once a linked job run has actually finished -
-     * unlike {@link #deleteQueuedRunIfQueued}, this is not meant for admin use.
-     */
     @Transactional
-    public void deleteQueuedRunById(final int jobQueuedRunId) {
-        jobQueuedRunRepository.deleteById(jobQueuedRunId);
+    public boolean deleteRunningQueuedRun(final int jobQueuedRunId, final int jobRunId) {
+        return jobQueuedRunRepository.deleteRunning(jobQueuedRunId, jobRunId) > 0;
     }
 
     /**
@@ -1014,9 +1008,7 @@ public class JobDataService {
 
     @Transactional
     public boolean deleteQueuedRunIfQueued(final int jobQueuedRunId) {
-        return jobQueuedRunRepository.deleteByJobQueuedRunIdAndJobRunIdIsNullAndQueueState(
-                        jobQueuedRunId, QUEUED)
-                > 0;
+        return jobQueuedRunRepository.deleteFreshRunIfInState(jobQueuedRunId, QUEUED) > 0;
     }
 
     /**
@@ -1029,8 +1021,7 @@ public class JobDataService {
         if (jobIds.isEmpty() || states.isEmpty()) {
             return 0;
         }
-        return jobQueuedRunRepository.deleteByJobIdInAndJobRunIdIsNullAndQueueStateIn(
-                jobIds, states);
+        return jobQueuedRunRepository.deleteFreshRunsOfJobsInStates(jobIds, states);
     }
 
     @Transactional(readOnly = true)

@@ -453,6 +453,57 @@ class JobQueuedRunDatabaseTest extends BaseJobDatabaseTest {
     }
 
     @Test
+    void deleteRunningQueuedRunDeletesTheRunningRowOfItsRun() {
+        final var runningRunId = queueClaimAndRunToRunning();
+
+        assertTrue(jobDataService.deleteRunningQueuedRun(runningRunId, EXISTING_JOB_RUN_ID));
+        assertTrue(findInQueue(runningRunId).isEmpty());
+    }
+
+    @Test
+    void deleteRunningQueuedRunIsANoOpWhenAnotherInstanceDeletedTheRowAfterItWasRead() {
+        // Every instance reconciles: the row is read here, then deleted by another instance
+        // before this one deletes it. A load-then-remove delete fails the flush with an
+        // ObjectOptimisticLockingFailureException; the conditional delete matches nothing.
+        final var runningRunId = queueClaimAndRunToRunning();
+        assertEquals(
+                1,
+                jobDataService.findQueuedRunsByState(JobRunQueueState.RUNNING).stream()
+                        .filter(r -> r.jobQueuedRunId() == runningRunId)
+                        .count());
+        jobJdbcTemplate.update(
+                "DELETE FROM t_job_run_queue WHERE pk_job_run_queue_id = ?", runningRunId);
+
+        assertFalse(
+                assertDoesNotThrow(() ->
+                        jobDataService.deleteRunningQueuedRun(runningRunId, EXISTING_JOB_RUN_ID)));
+    }
+
+    @Test
+    void deleteRunningQueuedRunNeverDeletesARowThatIsNoLongerRunning() {
+        final var runningRunId = queueClaimAndRunToRunning();
+        // A BaseStateJob continuation sends its RUNNING row back to QUEUED, keeping the run id.
+        jobDataService.queueReprocessingRun(
+                TEST_JOB_ID,
+                "1.0.0",
+                new JobRunArguments(),
+                Set.of(),
+                EXISTING_JOB_RUN_ID,
+                JobRunnerKey.DEDICATED_K8S_JOB);
+
+        assertFalse(jobDataService.deleteRunningQueuedRun(runningRunId, EXISTING_JOB_RUN_ID));
+        assertTrue(findInQueue(runningRunId).isPresent());
+    }
+
+    @Test
+    void deleteRunningQueuedRunNeverDeletesARowLinkedToAnotherRun() {
+        final var runningRunId = queueClaimAndRunToRunning();
+
+        assertFalse(jobDataService.deleteRunningQueuedRun(runningRunId, EXISTING_JOB_RUN_ID + 1));
+        assertTrue(findInQueue(runningRunId).isPresent());
+    }
+
+    @Test
     void setRunIdOnlyEverLinksAClaimedRow() {
         final var stillQueued = queueOne();
 

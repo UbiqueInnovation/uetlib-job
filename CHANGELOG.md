@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 6.2.3
+
+- Fix Queue reconciliation failed with `ObjectOptimisticLockingFailureException` 
+- Fix `REPLACE_RUN` could delete a just-claimed queued run
+
 ## 6.2.2
 
 - Fixed-rate triggers fixed across lease moves (new rollouts, node drain).
