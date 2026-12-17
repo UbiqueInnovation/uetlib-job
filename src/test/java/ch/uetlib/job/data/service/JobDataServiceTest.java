@@ -8,9 +8,11 @@ import ch.uetlib.core.exception.ResourceNotFoundException;
 import ch.uetlib.job.data.repository.*;
 import ch.uetlib.job.model.JobRunArguments;
 import ch.uetlib.job.model.JobRunState;
+import ch.uetlib.job.model.entity.JobPropertyEntity;
 import ch.uetlib.job.model.entity.JobQueuedRunEntity;
 import ch.uetlib.job.model.entity.JobRunEntity;
 import ch.uetlib.job.model.entity.JobRunStateTransitionEntity;
+import ch.uetlib.job.model.properties.JobPropertyDefinitions;
 import ch.uetlib.job.model.properties.enums.JobQueueBehavior;
 import ch.uetlib.job.model.properties.enums.JobRunnerKey;
 import ch.uetlib.job.model.triggers.TriggerType;
@@ -29,6 +31,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /** Mock-based coverage of the {@link JobDataService} branches the database tests don't reach. */
 class JobDataServiceTest {
@@ -36,6 +39,7 @@ class JobDataServiceTest {
     private final JobRunRepository jobRunRepository = mock(JobRunRepository.class);
     private final JobRunStateTransitionRepository jobRunStateTransitionRepository =
             mock(JobRunStateTransitionRepository.class);
+    private final JobPropertyRepository jobPropertyRepository = mock(JobPropertyRepository.class);
     private final JobDataService jobDataService =
             jobDataService(mock(JobQueuedRunRepository.class), JsonMapper.shared());
 
@@ -44,7 +48,7 @@ class JobDataServiceTest {
         return new JobDataService(
                 mock(JobRepository.class),
                 mock(JobTriggerRepository.class),
-                mock(JobPropertyRepository.class),
+                jobPropertyRepository,
                 jobRunRepository,
                 jobRunStateTransitionRepository,
                 mock(JobRunInputRepository.class),
@@ -164,6 +168,31 @@ class JobDataServiceTest {
 
         // The race-corrected state (ERROR) wins over what this call requested (DONE).
         assertEquals(JobRunState.ERROR, entity.latestState());
+    }
+
+    @Test
+    void getPropertiesSkipsStoredKeysAndValuesThisVersionDoesNotKnow() {
+        // As stored by a newer version: an enum value and a property this version lacks.
+        when(jobPropertyRepository.findAllByJobId(1))
+                .thenReturn(
+                        Stream.of(
+                                storedProperty("QUEUE_BEHAVIOR", "SOME_FUTURE_BEHAVIOR"),
+                                storedProperty("SOME_FUTURE_PROPERTY", "x"),
+                                storedProperty("ALLOW_PARALLEL_RUNS", "true")));
+
+        final var properties = jobDataService.getProperties(1);
+
+        assertEquals(
+                Set.of(JobPropertyDefinitions.ALLOW_PARALLEL_RUNS.createProperty(true)),
+                Set.copyOf(properties));
+    }
+
+    private static JobPropertyEntity storedProperty(final String key, final String value) {
+        final var entity = new JobPropertyEntity();
+        ReflectionTestUtils.setField(entity, "jobId", 1);
+        ReflectionTestUtils.setField(entity, "key", key);
+        ReflectionTestUtils.setField(entity, "value", value);
+        return entity;
     }
 
     @Test

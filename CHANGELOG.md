@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 6.2.4
+
+- Ignore unknown properties / property values instead of throwing.
+
 ## 6.2.3
 
 - Fix Queue reconciliation failed with `ObjectOptimisticLockingFailureException`

@@ -25,8 +25,13 @@ final class EnumPropertyDefinition<T extends Enum<T>> extends AbstractJobPropert
     }
 
     @Override
-    public T decodeFromString(final String value) {
-        return Objects.requireNonNull(EnumUtils.getEnumIgnoreCase(enumClass, value));
+    public T decodeFromString(final String value) throws IllegalArgumentException {
+        final var decoded = EnumUtils.getEnumIgnoreCase(enumClass, value);
+        if (decoded == null) {
+            throw new IllegalArgumentException(
+                    "Unknown value %s for job property %s".formatted(value, key()));
+        }
+        return decoded;
     }
 
     @Override

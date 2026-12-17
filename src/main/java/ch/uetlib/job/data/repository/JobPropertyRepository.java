@@ -6,6 +6,7 @@ import ch.uetlib.job.model.entity.JobPropertyId;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -17,7 +18,6 @@ public interface JobPropertyRepository extends JpaRepository<JobPropertyEntity, 
 
     Optional<JobPropertyEntity> findByJobIdAndKey(int jobId, String key);
 
-    void deleteAllByJobId(int jobId);
-
-    void deleteAllByKeyNotIn(Collection<String> jobPropertyName);
+    void deleteAllByKeyNotInAndUpdatedAtBefore(
+            Collection<String> jobPropertyName, Instant updatedBefore);
 }

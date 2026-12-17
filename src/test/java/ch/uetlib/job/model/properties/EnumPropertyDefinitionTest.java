@@ -26,7 +26,7 @@ class EnumPropertyDefinitionTest {
                 definition.decodeFromString(definition.encodeFromString(JobRunnerKey.CURRENT)));
 
         assertThrows(
-                NullPointerException.class, () -> definition.decodeFromString("made up value"));
+                IllegalArgumentException.class, () -> definition.decodeFromString("made up value"));
     }
 
     @Test

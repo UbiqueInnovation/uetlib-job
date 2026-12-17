@@ -36,6 +36,8 @@ import jakarta.validation.constraints.Positive;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.Range;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -50,12 +52,20 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
 public class JobDataService {
+
+    private static final Logger logger = LoggerFactory.getLogger(JobDataService.class);
+
+    private static final Duration UNKNOWN_PROPERTY_RETENTION = Duration.ofDays(90);
+
+    /** Unreadable stored properties already warned about; they're read on every lookup. */
+    private final Set<String> unreadablePropertiesLogged = ConcurrentHashMap.newKeySet();
 
     private final JobRepository jobRepository;
     private final JobTriggerRepository jobTriggerRepository;
@@ -593,9 +603,21 @@ public class JobDataService {
     public Collection<JobProperty<Object>> getProperties(final int jobId) {
         return jobPropertyRepository
                 .findAllByJobId(jobId)
-                .map(JobPropertyEntity::toProperty)
+                .flatMap(entity -> getPropertyOrEmpty(jobId, entity).stream())
                 .filter(JobProperty::isValuePresent)
                 .collect(Collectors.toUnmodifiableSet());
+    }
+
+    private Optional<JobProperty<Object>> getPropertyOrEmpty(
+            final int jobId, final JobPropertyEntity entity) {
+        try {
+            return Optional.of(entity.toProperty());
+        } catch (final IllegalArgumentException e) {
+            if (unreadablePropertiesLogged.add(jobId + ": " + e.getMessage())) {
+                logger.warn("Ignoring stored property of job {}: {}", jobId, e.getMessage());
+            }
+            return Optional.empty();
+        }
     }
 
     @Transactional
@@ -672,7 +694,8 @@ public class JobDataService {
     public void clearUnknownJobProperties() {
         final var jobPropertyNames =
                 JobPropertyDefinitions.values().stream().map(JobPropertyDefinition::key).toList();
-        jobPropertyRepository.deleteAllByKeyNotIn(jobPropertyNames);
+        jobPropertyRepository.deleteAllByKeyNotInAndUpdatedAtBefore(
+                jobPropertyNames, Instant.now().minus(UNKNOWN_PROPERTY_RETENTION));
     }
 
     /**

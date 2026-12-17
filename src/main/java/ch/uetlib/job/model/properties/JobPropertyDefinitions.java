@@ -318,12 +318,18 @@ public final class JobPropertyDefinitions {
         return VALUES;
     }
 
-    public static JobPropertyDefinition<Object> get(final String key) {
-        return Objects.requireNonNull(
-                VALUES_BY_KEY.get(key),
-                () ->
-                        MessageFormat.format(
-                                "found no job property definition for key {0}. Available keys: {1}",
-                                key, VALUES_BY_KEY.keySet()));
+    /**
+     * @throws IllegalArgumentException if the property definition does not exist
+     */
+    public static JobPropertyDefinition<Object> get(final String key)
+            throws IllegalArgumentException {
+        final var definition = VALUES_BY_KEY.get(key);
+        if (definition == null) {
+            throw new IllegalArgumentException(
+                    MessageFormat.format(
+                            "found no job property definition for key {0}. Available keys: {1}",
+                            key, VALUES_BY_KEY.keySet()));
+        }
+        return definition;
     }
 }
