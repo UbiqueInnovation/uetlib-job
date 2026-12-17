@@ -1,19 +1,25 @@
 package ch.uetlib.job.model.properties.enums;
 
-/** What happens when a run is queued for a job that already has one waiting (or running). */
+/** Defines what happens when a new run is requested to be put in the queue. */
 public enum JobQueueBehavior {
-    /** Keep at most one waiting run: if one is already queued/claimed, drop the new one. */
+    /**
+     * Most restrictive. New entry will only be added to queue if the job is completely idle: no run
+     * queued, claimed, or running.
+     */
+    DISCARD_IF_RUNNING,
+
+    /** New entries will only be added if no run is currently queued/claimed. */
     DISCARD_NEW,
 
-    /** Replaces a still-waiting run with the new one; a claimed run is left alone. */
+    /** Replaces the queued entry with the new one; a claimed run is left alone. */
     REPLACE_RUN,
 
-    /** No limit - every request adds another queued run. */
-    ALLOW_MULTIPLE,
-
-    /** Drop the new run only if a queued/claimed one has the same (or no/empty) arguments. */
+    /**
+     * <b>This is the default.</b> A new entry is put in the queue, if no queued/claimed entry has
+     * the same arguments.
+     */
     ALLOW_DISTINCT,
 
-    /** Queue only when the job is completely idle: no run queued, claimed, or running. */
-    DISCARD_IF_RUNNING
+    /** No limit - every request entry is put in the queued. */
+    ALLOW_MULTIPLE
 }
