@@ -44,7 +44,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -394,9 +393,13 @@ public class JobDataService {
     }
 
     private JsonNode inputsOf(final JobRunArguments arguments) {
-        final ObjectNode json = jsonMapper.valueToTree(arguments);
-        json.remove("triggerType");
-        return json;
+        return jsonMapper.valueToTree(
+                new JobRunArguments(
+                        arguments.forceRun(),
+                        null,
+                        arguments.triggerContext(),
+                        arguments.replayContext(),
+                        arguments.additionalData()));
     }
 
     /**
