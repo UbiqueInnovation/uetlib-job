@@ -8,6 +8,7 @@ import ch.uetlib.job.model.JobRunArguments;
 import ch.uetlib.job.model.properties.enums.JobQueueBehavior;
 import ch.uetlib.job.model.properties.enums.JobRunnerKey;
 import ch.uetlib.job.model.queue.JobRunQueueState;
+import ch.uetlib.job.model.queue.QueueNewRunResult;
 import ch.uetlib.job.service.inputs.JobRunInputManager;
 
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,9 @@ import java.util.stream.Stream;
 class JobQueuedRunDatabaseTest extends BaseJobDatabaseTest {
 
     private static final int TEST_JOB_ID = 1;
+
+    /** A version no instance runs unless a test checks one in. */
+    private static final String OLD_VERSION = "0.9.0";
 
     @Autowired JobDataService jobDataService;
     @Autowired JdbcTemplate jobJdbcTemplate;
@@ -665,6 +669,73 @@ class JobQueuedRunDatabaseTest extends BaseJobDatabaseTest {
     }
 
     @Test
+    void discardNewQueuesNextToAWaitingRunOfAVersionNoInstanceRuns() {
+        final var leftOver =
+                tryQueue(OLD_VERSION, new JobRunArguments(), JobQueueBehavior.ALLOW_MULTIPLE).run();
+
+        final var result = tryQueue(new JobRunArguments(), JobQueueBehavior.DISCARD_NEW, false);
+
+        assertTrue(result.queued(), "a run nothing can claim must not keep the new one out");
+        assertEquals(
+                Set.of(leftOver.jobQueuedRunId(), result.run().jobQueuedRunId()),
+                idsOfAllQueueRowsForJob(),
+                "the left-over run stays for QUEUE_TIMEOUT to cancel");
+    }
+
+    @Test
+    void discardNewKeepsAWaitingRunOfAnOlderVersionWhileAnInstanceOfItIsLive() {
+        jobDataService.checkInDaemon("old-pod", OLD_VERSION, Set.of(), true, 0, Instant.now());
+        final var waiting =
+                tryQueue(OLD_VERSION, new JobRunArguments(), JobQueueBehavior.ALLOW_MULTIPLE).run();
+
+        final var result = tryQueue(new JobRunArguments(), JobQueueBehavior.DISCARD_NEW, false);
+
+        assertFalse(result.queued());
+        assertEquals(waiting.jobQueuedRunId(), result.run().jobQueuedRunId());
+    }
+
+    @Test
+    void discardNewQueuesNextToAWaitingRunOfAnInstanceThatStoppedCheckingIn() {
+        jobDataService.checkInDaemon("old-pod", OLD_VERSION, Set.of(), true, 0, Instant.now());
+        jobJdbcTemplate.update(
+                "UPDATE t_job_daemon SET updated_at = ? WHERE daemon_name = 'old-pod'",
+                // A day, not minutes: MySQL's DATETIME takes this in the JVM's zone, not UTC.
+                Timestamp.from(Instant.now().minus(Duration.ofDays(1))));
+        tryQueue(OLD_VERSION, new JobRunArguments(), JobQueueBehavior.ALLOW_MULTIPLE);
+
+        final var result = tryQueue(new JobRunArguments(), JobQueueBehavior.DISCARD_NEW, false);
+
+        assertTrue(result.queued());
+    }
+
+    @Test
+    void discardIfRunningQueuesNextToAWaitingRunOfAVersionNoInstanceRuns() {
+        final var leftOver =
+                tryQueue(OLD_VERSION, new JobRunArguments(), JobQueueBehavior.ALLOW_MULTIPLE).run();
+
+        final var result =
+                tryQueue(new JobRunArguments(), JobQueueBehavior.DISCARD_IF_RUNNING, false);
+
+        assertTrue(result.queued(), "a run nothing can claim is not activity");
+        assertEquals(
+                Set.of(leftOver.jobQueuedRunId(), result.run().jobQueuedRunId()),
+                idsOfAllQueueRowsForJob());
+    }
+
+    @Test
+    void discardNewStillKeepsAClaimedRunOfAVersionNoInstanceRuns() {
+        // A claim can't come from a version nothing runs for long: CLAIM_TIMEOUT resets it.
+        final var claimed =
+                tryQueue(OLD_VERSION, new JobRunArguments(), JobQueueBehavior.ALLOW_MULTIPLE).run();
+        jobDataService.claimQueuedRun(claimed, "old-pod");
+
+        final var result = tryQueue(new JobRunArguments(), JobQueueBehavior.DISCARD_NEW, false);
+
+        assertFalse(result.queued());
+        assertEquals(claimed.jobQueuedRunId(), result.run().jobQueuedRunId());
+    }
+
+    @Test
     void resetStaleClaimsResetsClaimsOlderThanTheGivenThreshold() {
         final var run = queueOne();
         jobDataService.claimQueuedRun(run, "runner-a");
@@ -973,6 +1044,29 @@ class JobQueuedRunDatabaseTest extends BaseJobDatabaseTest {
                 Set.of(),
                 JobQueueBehavior.ALLOW_MULTIPLE,
                 false);
+    }
+
+    private QueueNewRunResult tryQueue(
+            final JobRunArguments arguments,
+            final JobQueueBehavior queueBehavior,
+            final boolean allowParallelRun) {
+        return jobDataService.tryQueueNewRun(
+                TEST_JOB_ID, null, "1.0.0", arguments, Set.of(), queueBehavior, allowParallelRun);
+    }
+
+    /** Queued by an instance of {@code versionTag}. */
+    private QueueNewRunResult tryQueue(
+            final String versionTag,
+            final JobRunArguments arguments,
+            final JobQueueBehavior queueBehavior) {
+        return jobDataService.tryQueueNewRun(
+                TEST_JOB_ID, null, versionTag, arguments, Set.of(), queueBehavior, false);
+    }
+
+    private Set<Integer> idsOfAllQueueRowsForJob() {
+        return allQueueRowsForJob().stream()
+                .map(JobQueuedRun::jobQueuedRunId)
+                .collect(Collectors.toSet());
     }
 
     private int queueClaimAndRunToRunning() {

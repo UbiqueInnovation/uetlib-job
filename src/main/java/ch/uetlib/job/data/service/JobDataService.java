@@ -24,6 +24,7 @@ import ch.uetlib.job.model.queue.QueueNewRunResult;
 import ch.uetlib.job.model.runner.conditions.JobRunnerTaint;
 import ch.uetlib.job.model.triggers.*;
 import ch.uetlib.job.model.triggers.TriggerDefinition;
+import ch.uetlib.job.service.instance.JobDaemonRegistrationService;
 import ch.uetlib.job.service.triggers.TriggerCoordinatorService;
 
 import jakarta.persistence.EntityManager;
@@ -35,6 +36,7 @@ import jakarta.validation.constraints.Positive;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.Range;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -64,6 +66,7 @@ public class JobDataService {
     private final K8sJobRepository k8sJobRepository;
     private final LoggingEventRepository loggingEventRepository;
     private final JdbcTemplate jobJdbcTemplate;
+    private final Duration instanceStaleAfter;
 
     @SuppressWarnings("NullAway.Init")
     @PersistenceContext
@@ -81,7 +84,14 @@ public class JobDataService {
             final JobDaemonRepository jobDaemonRepository,
             final K8sJobRepository k8sJobRepository,
             final LoggingEventRepository loggingEventRepository,
-            final JdbcTemplate jobJdbcTemplate) {
+            final JdbcTemplate jobJdbcTemplate,
+            @Value(
+                            "${"
+                                    + JobDaemonRegistrationService.STALE_AFTER_PROP
+                                    + ":"
+                                    + JobDaemonRegistrationService.STALE_AFTER_DEFAULT
+                                    + "}")
+                    final Duration instanceStaleAfter) {
         this.jobRepository = jobRepository;
         this.jobTriggerRepository = jobTriggerRepository;
         this.jobPropertyRepository = jobPropertyRepository;
@@ -94,6 +104,7 @@ public class JobDataService {
         this.k8sJobRepository = k8sJobRepository;
         this.loggingEventRepository = loggingEventRepository;
         this.jobJdbcTemplate = jobJdbcTemplate;
+        this.instanceStaleAfter = instanceStaleAfter;
     }
 
     @Transactional(readOnly = true)
@@ -314,6 +325,7 @@ public class JobDataService {
                     case REPLACE_RUN, ALLOW_MULTIPLE -> Set.<JobRunQueueState>of();
                 };
         if (!blockingStates.isEmpty()) {
+            final var liveVersions = liveInstanceVersions(versionTag);
             // A RUNNING row is bound to a run by definition and does block; a *waiting* row that is
             // bound is a BaseStateJob continuation - work already under way, not a run waiting to
             // start - so it must not stand in for the newly requested one.
@@ -323,6 +335,9 @@ public class JobDataService {
                             .stream()
                             .map(JobQueuedRunEntity::toJobQueuedRun)
                             .filter(row -> row.queueState() == RUNNING || row.jobRunId() == null)
+                            .filter(row ->
+                                    row.queueState() != QUEUED
+                                            || liveVersions.contains(row.versionTag()))
                             .findFirst();
             if (blocking.isPresent()) {
                 return new QueueNewRunResult(blocking.get(), false);
@@ -339,6 +354,14 @@ public class JobDataService {
                         jobId, priority, versionTag, arguments, taints, allowParallelRun);
         return new QueueNewRunResult(
                 jobQueuedRunRepository.save(queuedRunEntity).toJobQueuedRun(), true);
+    }
+
+    private Set<String> liveInstanceVersions(final String versionTag) {
+        final var versions = new HashSet<>(Set.of(versionTag));
+        jobDaemonRepository
+                .findByUpdatedAtAfter(Instant.now().minus(instanceStaleAfter))
+                .forEach(instance -> versions.add(instance.toJobDaemon().version()));
+        return versions;
     }
 
     /**

@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 
@@ -43,7 +44,8 @@ class JobDataServiceTest {
                     mock(JobDaemonRepository.class),
                     mock(K8sJobRepository.class),
                     mock(LoggingEventRepository.class),
-                    mock(JdbcTemplate.class));
+                    mock(JdbcTemplate.class),
+                    Duration.ofSeconds(90));
 
     private static final int JOB_RUN_ID = 42;
 

@@ -2,8 +2,9 @@
 
 ## 6.2.3
 
-- Fix Queue reconciliation failed with `ObjectOptimisticLockingFailureException` 
+- Fix Queue reconciliation failed with `ObjectOptimisticLockingFailureException`
 - Fix `REPLACE_RUN` could delete a just-claimed queued run
+- Fix `DISCARD_NEW` and `DISCARD_IF_RUNNING` at new version deployments not waiting anymore.
 
 ## 6.2.2
 
