@@ -250,7 +250,7 @@ public final class JobPropertyDefinitions {
                     "What happens when a run is queued for a job that already has one waiting or"
                             + " running.",
                     JobPropertyDefinitionGroup.QUEUE,
-                    JobQueueBehavior.REPLACE_RUN);
+                    JobQueueBehavior.ALLOW_DISTINCT);
     public static final JobPropertyDefinition<Duration> CLAIM_TIMEOUT =
             new DurationPropertyDefinition(
                     "CLAIM_TIMEOUT",

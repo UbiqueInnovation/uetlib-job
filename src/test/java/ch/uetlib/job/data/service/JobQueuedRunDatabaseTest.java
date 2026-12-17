@@ -5,10 +5,12 @@ import static org.junit.jupiter.api.Assertions.*;
 import ch.uetlib.job.data.BaseJobDatabaseTest;
 import ch.uetlib.job.model.JobQueuedRun;
 import ch.uetlib.job.model.JobRunArguments;
+import ch.uetlib.job.model.JobRunArgumentsAdditionalDataString;
 import ch.uetlib.job.model.properties.enums.JobQueueBehavior;
 import ch.uetlib.job.model.properties.enums.JobRunnerKey;
 import ch.uetlib.job.model.queue.JobRunQueueState;
 import ch.uetlib.job.model.queue.QueueNewRunResult;
+import ch.uetlib.job.model.triggers.TriggerType;
 import ch.uetlib.job.service.inputs.JobRunInputManager;
 
 import org.junit.jupiter.api.Test;
@@ -669,6 +671,80 @@ class JobQueuedRunDatabaseTest extends BaseJobDatabaseTest {
     }
 
     @Test
+    void replaceRunStillReplacesAWaitingRunWithOtherInputs() {
+        final var waiting = tryQueue(withData("a"), JobQueueBehavior.ALLOW_MULTIPLE, false).run();
+
+        final var newlyQueued = tryQueue(withData("b"), JobQueueBehavior.REPLACE_RUN, false);
+
+        assertTrue(newlyQueued.queued());
+        assertEquals(Set.of(newlyQueued.run().jobQueuedRunId()), idsOfAllQueueRowsForJob());
+        assertTrue(findInQueue(waiting.jobQueuedRunId()).isEmpty());
+    }
+
+    @Test
+    void allowDistinctDiscardsARunWithTheSameAdditionalData() {
+        final var waiting = tryQueue(withData("a"), JobQueueBehavior.ALLOW_MULTIPLE, false).run();
+
+        final var result = tryQueue(withData("a"), JobQueueBehavior.ALLOW_DISTINCT, false);
+
+        assertFalse(result.queued());
+        assertEquals(Set.of(waiting.jobQueuedRunId()), idsOfAllQueueRowsForJob());
+    }
+
+    @Test
+    void allowDistinctQueuesARunWithOtherInputs() {
+        final var waiting = tryQueue(withData("a"), JobQueueBehavior.ALLOW_MULTIPLE, false).run();
+
+        final var result = tryQueue(withData("b"), JobQueueBehavior.ALLOW_DISTINCT, false);
+
+        assertTrue(result.queued());
+        assertEquals(
+                Set.of(waiting.jobQueuedRunId(), result.run().jobQueuedRunId()),
+                idsOfAllQueueRowsForJob());
+    }
+
+    @Test
+    void allowDistinctDiscardsARunWithTheSameInputsFromAnotherTrigger() {
+        final var waiting =
+                tryQueue(
+                                triggeredBy(TriggerType.FIXED_RATE),
+                                JobQueueBehavior.ALLOW_MULTIPLE,
+                                false)
+                        .run();
+
+        final var result =
+                tryQueue(
+                        triggeredBy(TriggerType.PG_LISTEN), JobQueueBehavior.ALLOW_DISTINCT, false);
+
+        assertFalse(result.queued());
+        assertEquals(waiting.jobQueuedRunId(), result.run().jobQueuedRunId());
+        assertEquals(Set.of(waiting.jobQueuedRunId()), idsOfAllQueueRowsForJob());
+    }
+
+    @Test
+    void allowDistinctQueuesNextToAWaitingRunMarkedToRunInParallel() {
+        final var marked = queueOne();
+        jobDataService.setAllowQueuedRunToallowParallelRun(marked.jobQueuedRunId());
+
+        final var result = tryQueue(new JobRunArguments(), JobQueueBehavior.ALLOW_DISTINCT, false);
+
+        assertTrue(result.queued());
+        assertTrue(findInQueue(marked.jobQueuedRunId()).orElseThrow().allowParallelRun());
+    }
+
+    @Test
+    void allowDistinctQueuesARunToRunInParallel() {
+        final var waiting = queueOne();
+
+        final var result = tryQueue(new JobRunArguments(), JobQueueBehavior.ALLOW_DISTINCT, true);
+
+        assertTrue(result.queued());
+        assertEquals(
+                Set.of(waiting.jobQueuedRunId(), result.run().jobQueuedRunId()),
+                idsOfAllQueueRowsForJob());
+    }
+
+    @Test
     void discardNewQueuesNextToAWaitingRunOfAVersionNoInstanceRuns() {
         final var leftOver =
                 tryQueue(OLD_VERSION, new JobRunArguments(), JobQueueBehavior.ALLOW_MULTIPLE).run();
@@ -733,6 +809,37 @@ class JobQueuedRunDatabaseTest extends BaseJobDatabaseTest {
 
         assertFalse(result.queued());
         assertEquals(claimed.jobQueuedRunId(), result.run().jobQueuedRunId());
+    }
+
+    @Test
+    void discardIfRunningStillDiscardsARunWithOtherInputs() {
+        final var runningRunId = queueClaimAndRunToRunning();
+
+        final var result = tryQueue(withData("b"), JobQueueBehavior.DISCARD_IF_RUNNING, false);
+
+        assertFalse(result.queued());
+        assertEquals(runningRunId, result.run().jobQueuedRunId());
+    }
+
+    @Test
+    void discardNewStillDiscardsARunWithOtherInputs() {
+        final var waiting = tryQueue(withData("a"), JobQueueBehavior.ALLOW_MULTIPLE, false).run();
+
+        final var result = tryQueue(withData("b"), JobQueueBehavior.DISCARD_NEW, false);
+
+        assertFalse(result.queued());
+        assertEquals(waiting.jobQueuedRunId(), result.run().jobQueuedRunId());
+    }
+
+    @Test
+    void allowDistinctQueuesBehindARunningRunWithTheSameInputs() {
+        final var runningRunId = queueClaimAndRunToRunning();
+
+        final var result = tryQueue(new JobRunArguments(), JobQueueBehavior.ALLOW_DISTINCT, false);
+
+        assertTrue(result.queued(), "only a waiting run stands in for the new one");
+        assertEquals(
+                Set.of(runningRunId, result.run().jobQueuedRunId()), idsOfAllQueueRowsForJob());
     }
 
     @Test
@@ -1061,6 +1168,14 @@ class JobQueuedRunDatabaseTest extends BaseJobDatabaseTest {
             final JobQueueBehavior queueBehavior) {
         return jobDataService.tryQueueNewRun(
                 TEST_JOB_ID, null, versionTag, arguments, Set.of(), queueBehavior, false);
+    }
+
+    private static JobRunArguments triggeredBy(final TriggerType triggerType) {
+        return new JobRunArguments(false, triggerType, null, null, null);
+    }
+
+    private static JobRunArguments withData(final String additionalData) {
+        return new JobRunArguments(false, new JobRunArgumentsAdditionalDataString(additionalData));
     }
 
     private Set<Integer> idsOfAllQueueRowsForJob() {

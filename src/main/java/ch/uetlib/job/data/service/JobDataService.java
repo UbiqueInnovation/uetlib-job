@@ -42,6 +42,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -66,6 +70,7 @@ public class JobDataService {
     private final K8sJobRepository k8sJobRepository;
     private final LoggingEventRepository loggingEventRepository;
     private final JdbcTemplate jobJdbcTemplate;
+    private final JsonMapper jsonMapper;
     private final Duration instanceStaleAfter;
 
     @SuppressWarnings("NullAway.Init")
@@ -85,6 +90,7 @@ public class JobDataService {
             final K8sJobRepository k8sJobRepository,
             final LoggingEventRepository loggingEventRepository,
             final JdbcTemplate jobJdbcTemplate,
+            final JsonMapper jsonMapper,
             @Value(
                             "${"
                                     + JobDaemonRegistrationService.STALE_AFTER_PROP
@@ -104,6 +110,7 @@ public class JobDataService {
         this.k8sJobRepository = k8sJobRepository;
         this.loggingEventRepository = loggingEventRepository;
         this.jobJdbcTemplate = jobJdbcTemplate;
+        this.jsonMapper = jsonMapper;
         this.instanceStaleAfter = instanceStaleAfter;
     }
 
@@ -308,7 +315,13 @@ public class JobDataService {
                 .run();
     }
 
-    /** Queues a new run, unless {@code queueBehavior} keeps a waiting or running one instead. */
+    /**
+     * Queues a new run, unless {@code queueBehavior} keeps a waiting or running one instead.
+     *
+     * <p>{@code ALLOW_DISTINCT} merges the new run only with a waiting run that is the same
+     * request: neither may run in parallel and both have the same inputs. Next to any other waiting
+     * run, the new one is queued as with {@code ALLOW_MULTIPLE}.
+     */
     @Transactional
     public QueueNewRunResult tryQueueNewRun(
             final int jobId,
@@ -320,7 +333,7 @@ public class JobDataService {
             final boolean allowParallelRun) {
         final var blockingStates =
                 switch (queueBehavior) {
-                    case DISCARD_NEW -> Set.of(QUEUED, CLAIMED);
+                    case DISCARD_NEW, ALLOW_DISTINCT -> Set.of(QUEUED, CLAIMED);
                     case DISCARD_IF_RUNNING -> Set.of(QUEUED, CLAIMED, RUNNING);
                     case REPLACE_RUN, ALLOW_MULTIPLE -> Set.<JobRunQueueState>of();
                 };
@@ -338,6 +351,9 @@ public class JobDataService {
                             .filter(row ->
                                     row.queueState() != QUEUED
                                             || liveVersions.contains(row.versionTag()))
+                            .filter(row ->
+                                    queueBehavior != JobQueueBehavior.ALLOW_DISTINCT
+                                            || isSameRequest(row, arguments, allowParallelRun))
                             .findFirst();
             if (blocking.isPresent()) {
                 return new QueueNewRunResult(blocking.get(), false);
@@ -362,6 +378,25 @@ public class JobDataService {
                 .findByUpdatedAtAfter(Instant.now().minus(instanceStaleAfter))
                 .forEach(instance -> versions.add(instance.toJobDaemon().version()));
         return versions;
+    }
+
+    /**
+     * Neither may run in parallel and the arguments match, (ignore trigger type).
+     * Under-approximates equality, such that more runs are allowed in case.
+     */
+    private boolean isSameRequest(
+            final JobQueuedRun waiting,
+            final JobRunArguments arguments,
+            final boolean allowParallelRun) {
+        return !allowParallelRun
+                && !waiting.allowParallelRun()
+                && inputsOf(waiting.arguments()).equals(inputsOf(arguments));
+    }
+
+    private JsonNode inputsOf(final JobRunArguments arguments) {
+        final ObjectNode json = jsonMapper.valueToTree(arguments);
+        json.remove("triggerType");
+        return json;
     }
 
     /**

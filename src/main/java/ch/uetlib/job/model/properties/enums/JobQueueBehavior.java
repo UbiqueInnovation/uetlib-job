@@ -11,6 +11,9 @@ public enum JobQueueBehavior {
     /** No limit - every request adds another queued run. */
     ALLOW_MULTIPLE,
 
+    /** Drop the new run only if a queued/claimed one has the same (or no/empty) arguments. */
+    ALLOW_DISTINCT,
+
     /** Queue only when the job is completely idle: no run queued, claimed, or running. */
     DISCARD_IF_RUNNING
 }

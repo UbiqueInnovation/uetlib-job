@@ -2,9 +2,12 @@ package ch.uetlib.job.model.properties;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ch.uetlib.job.model.properties.enums.JobQueueBehavior;
+
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Modifier;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -19,6 +22,13 @@ class JobClassAndIdPropertyDefinitionsTest {
     @Test
     void someDefinitions() {
         assertFalse(JobPropertyDefinitions.values().isEmpty());
+    }
+
+    @Test
+    void queueBehaviorDefaultsToAllowDistinct() {
+        assertEquals(
+                Optional.of(JobQueueBehavior.ALLOW_DISTINCT),
+                JobPropertyDefinitions.QUEUE_BEHAVIOR.defaultValue());
     }
 
     /** The status interface shows each group as its own tab. */

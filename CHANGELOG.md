@@ -5,6 +5,7 @@
 - Fix Queue reconciliation failed with `ObjectOptimisticLockingFailureException`
 - Fix `REPLACE_RUN` could delete a just-claimed queued run
 - Fix `DISCARD_NEW` and `DISCARD_IF_RUNNING` at new version deployments not waiting anymore.
+- Add default `QUEUE_BEHAVIOR` `ALLOW_DISTINCT`.
 
 ## 6.2.2
 
