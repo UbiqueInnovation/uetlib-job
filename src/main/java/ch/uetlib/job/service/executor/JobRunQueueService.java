@@ -137,6 +137,42 @@ public class JobRunQueueService {
                 maxPagesPerCheck);
     }
 
+    /** Marks every queued row this instance could run as updating / active. */
+    @Scheduled(cron = "${ch.uetlib.job.runner.keep-backlog-waiting.cron:23 * * * * ?}")
+    public void keepBacklogWaiting() {
+        final var waiting =
+                jobService
+                        .findQueuedRunsUntouchedSince(Instant.now().minus(WAITING_TOUCH_INTERVAL))
+                        .stream()
+                        .filter(this::couldRunHere)
+                        .map(JobQueuedRun::jobQueuedRunId)
+                        .toList();
+        if (!waiting.isEmpty()) {
+            logger.trace(
+                    "Marking {} queued run(s) this instance could run as wanted.", waiting.size());
+            jobService.touchWaitingQueuedRuns(waiting);
+        }
+    }
+
+    /**
+     * Whether this instance could claim the row once it gets to it: {@link
+     * #isQueuedForThisVersion}, a job this build knows, taints this instance has ({@link
+     * #matchesTaints}) and a runner here for its kind ({@link #runnerKindFor}).
+     */
+    private boolean couldRunHere(final JobQueuedRun jobQueuedRun) {
+        return isQueuedForThisVersion(jobQueuedRun)
+                && jobService.findJobById(jobQueuedRun.jobId()).isPresent()
+                && matchesTaints(jobQueuedRun)
+                && (runnerKindFor(jobQueuedRun) != JobRunnerKey.DEDICATED_K8S_JOB
+                        || jobService.hasRunner(JobRunnerKey.DEDICATED_K8S_JOB));
+    }
+
+    /** Still {@code QUEUED} and of this exact version: a run only ever runs on its own version. */
+    private boolean isQueuedForThisVersion(final JobQueuedRun jobQueuedRun) {
+        return jobQueuedRun.queueState() == JobRunQueueState.QUEUED
+                && jobQueuedRun.versionTag().equals(jobService.versionTag());
+    }
+
     /**
      * NOTIFY fast path: claims just the notified rows this instance matches; the poll picks up the
      * rest.
@@ -165,27 +201,20 @@ public class JobRunQueueService {
     }
 
     /**
-     * Claims and executes the row if it has this exact version and its taints fit this instance for
-     * its runner kind ({@link #runnerKindFor}). Returns whether the row was actually taken.
+     * Claims and executes the row if this instance {@link #couldRunHere could run it}. Returns
+     * whether the row was actually taken.
      */
     private boolean claimIfMatchesThisRunner(final JobQueuedRun jobQueuedRun) {
-        if (jobQueuedRun.queueState() != JobRunQueueState.QUEUED) {
-            return false;
-        }
-        if (!jobQueuedRun.versionTag().equals(jobService.versionTag())) {
-            return false;
-        }
-        if (jobService.findJobById(jobQueuedRun.jobId()).isEmpty()) {
+        if (isQueuedForThisVersion(jobQueuedRun)
+                && jobService.findJobById(jobQueuedRun.jobId()).isEmpty()) {
             cancelIfUnknownForTooLong(jobQueuedRun);
             return false;
         }
-        if (!matchesTaints(jobQueuedRun)) {
+        if (!couldRunHere(jobQueuedRun)) {
             return false;
         }
-        if (runnerKindFor(jobQueuedRun) == JobRunnerKey.DEDICATED_K8S_JOB) {
-            return claimAndExecuteDedicatedQueuedRun(jobQueuedRun);
-        }
-        return claimAndExecuteQueuedRun(jobQueuedRun);
+        return claimAndExecuteQueuedRun(
+                jobQueuedRun, runnerKindFor(jobQueuedRun) == JobRunnerKey.DEDICATED_K8S_JOB);
     }
 
     /**
@@ -248,21 +277,6 @@ public class JobRunQueueService {
                 jobQueuedRun.taints().stream()
                         .map(JobRunnerTaint::value)
                         .collect(Collectors.toSet()));
-    }
-
-    private boolean claimAndExecuteQueuedRun(final JobQueuedRun jobQueuedRun) {
-        return claimAndExecuteQueuedRun(jobQueuedRun, false);
-    }
-
-    private boolean claimAndExecuteDedicatedQueuedRun(final JobQueuedRun jobQueuedRun) {
-        if (!jobService.hasRunner(JobRunnerKey.DEDICATED_K8S_JOB)) {
-            logger.debug(
-                    "Cannot execute {} here, because there is no dedicated runner type for {} available.",
-                    JobRunnerKey.DEDICATED_K8S_JOB,
-                    jobQueuedRun);
-            return false;
-        }
-        return claimAndExecuteQueuedRun(jobQueuedRun, true);
     }
 
     /**

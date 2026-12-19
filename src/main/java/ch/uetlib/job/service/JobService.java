@@ -427,6 +427,16 @@ public class JobService {
         jobDataService.touchWaitingQueuedRun(jobQueuedRun.jobQueuedRunId());
     }
 
+    /** {@link #touchWaitingQueuedRun} for many rows at once. */
+    public void touchWaitingQueuedRuns(final Collection<Integer> jobQueuedRunIds) {
+        jobDataService.touchWaitingQueuedRuns(jobQueuedRunIds);
+    }
+
+    /** {@code QUEUED} rows of this version nothing marked as wanted since {@code touchedBefore}. */
+    public List<JobQueuedRun> findQueuedRunsUntouchedSince(final Instant touchedBefore) {
+        return jobDataService.findQueuedRunsOfVersionUntouchedSince(versionTag, touchedBefore);
+    }
+
     /** Gives up on a queued row nothing can ever execute, marking it {@code CANCELLED}. */
     public boolean cancelUnclaimableQueuedRun(final JobQueuedRun jobQueuedRun) {
         return jobDataService.cancelUnclaimableQueuedRun(jobQueuedRun.jobQueuedRunId());

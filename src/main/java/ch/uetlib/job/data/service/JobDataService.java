@@ -34,6 +34,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.collections4.ListUtils;
 import org.apache.commons.lang3.Range;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -381,8 +382,10 @@ public class JobDataService {
                 jobQueuedRunRepository.save(queuedRunEntity).toJobQueuedRun(), true);
     }
 
-    private Set<String> liveInstanceVersions(final String versionTag) {
-        final var versions = new HashSet<>(Set.of(versionTag));
+    /** The versions live instances run, always including {@code versionTag} (the caller's own). */
+    @Transactional(readOnly = true)
+    public SortedSet<String> liveInstanceVersions(final String versionTag) {
+        final var versions = new TreeSet<>(Set.of(versionTag));
         jobDaemonRepository
                 .findByUpdatedAtAfter(Instant.now().minus(instanceStaleAfter))
                 .forEach(instance -> versions.add(instance.toJobDaemon().version()));
@@ -916,6 +919,29 @@ public class JobDataService {
         return jobQueuedRunRepository.touchQueuedRun(jobQueuedRunId, Instant.now()) == 1;
     }
 
+    /**
+     * {@link #touchWaitingQueuedRun} for multiple queued runs; returns how many were still queued.
+     */
+    @Transactional
+    public int touchWaitingQueuedRuns(final Collection<Integer> jobQueuedRunIds) {
+        final var now = Instant.now();
+        return ListUtils.partition(List.copyOf(jobQueuedRunIds), 1000).stream()
+                .mapToInt(ids -> jobQueuedRunRepository.touchQueuedRuns(ids, now))
+                .sum();
+    }
+
+    /** {@code QUEUED} rows of {@code versionTag} that nothing marked as wanted since then. */
+    @Transactional(readOnly = true)
+    public List<JobQueuedRun> findQueuedRunsOfVersionUntouchedSince(
+            final String versionTag, final Instant touchedBefore) {
+        return jobQueuedRunRepository
+                .findAllByQueueStateAndVersionTagAndUpdatedAtBefore(
+                        QUEUED, versionTag, touchedBefore)
+                .stream()
+                .map(JobQueuedRunEntity::toJobQueuedRun)
+                .toList();
+    }
+
     @Transactional(readOnly = true)
     public List<JobQueuedRun> findQueuedRunsByState(final JobRunQueueState state) {
         return jobQueuedRunRepository.findAllByQueueState(state).stream()
@@ -962,6 +988,39 @@ public class JobDataService {
                         jobQueuedRunRepository.expireStaleQueuedRunsForJobs(
                                 entry.getValue(), entry.getKey(), now))
                 .sum();
+    }
+
+    /**
+     * {@link #expireStaleQueuedRuns}, but only rows whose version no live instance runs (see {@link
+     * JobPropertyDefinitions#ALLOW_CANCELLING_OLD_QUEUED_RUNS}).
+     */
+    @Transactional
+    public int expireStaleQueuedRunsOfMissingVersions(
+            final Map<Integer, Instant> staleBefore, final String versionTag) {
+        final var liveVersions = liveInstanceVersions(versionTag);
+        final var now = Instant.now();
+        return groupJobsByCutoff(staleBefore).entrySet().stream()
+                .mapToInt(entry ->
+                        jobQueuedRunRepository.expireStaleQueuedRunsOfVersionsNotInForJobs(
+                                entry.getValue(), entry.getKey(), liveVersions, now))
+                .sum();
+    }
+
+    /**
+     * @return Empty if the row is gone or not cancelled.
+     */
+    @Transactional
+    public Optional<JobQueuedRun> restartCancelledQueuedRun(
+            final int jobQueuedRunId,
+            final String versionTag,
+            final @Nullable Integer priority,
+            final @Nullable JobRunArguments arguments) {
+        return jobQueuedRunRepository
+                .findByIdForUpdate(jobQueuedRunId)
+                .filter(entity -> entity.toJobQueuedRun().queueState() == CANCELLED)
+                .map(entity -> entity.restart(versionTag, priority, arguments))
+                .map(jobQueuedRunRepository::saveAndFlush)
+                .map(JobQueuedRunEntity::toJobQueuedRun);
     }
 
     /**

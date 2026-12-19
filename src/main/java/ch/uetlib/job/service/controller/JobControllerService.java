@@ -337,6 +337,74 @@ public class JobControllerService {
         return new SuccessResponse(false, "Queued run not found or not cancelled.");
     }
 
+    /**
+     * Puts a {@link JobRunQueueState#CANCELLED} queue row back in the queue, on {@code versionTag}
+     * (a live instance's; default: this instance's). {@code priority} and {@code arguments} replace
+     * the row's when given; new {@code arguments} make it a manual start, so the job must allow
+     * one. A {@code BaseStateJob} continuation keeps its run's arguments, and only restarts while
+     * that run is still under way.
+     *
+     * <p>Note: When overriding arguments, job will be started as manual{@link
+     * JobManualTriggerMode#NEW_RUN_ALLOWED}
+     */
+    public SuccessResponse restartQueuedRun(
+            final int jobQueuedRunId,
+            final @Nullable String versionTag,
+            final @Nullable Integer priority,
+            final @Nullable JobRunArguments arguments) {
+        final var queuedRun =
+                jobDataService.findQueuedRunsByIds(List.of(jobQueuedRunId)).stream().findFirst();
+        if (queuedRun.isEmpty() || queuedRun.get().queueState() != JobRunQueueState.CANCELLED) {
+            return new SuccessResponse(false, "Queued run not found or not cancelled.");
+        }
+        final var job = jobService.findJobById(queuedRun.get().jobId());
+        if (job.isEmpty()) {
+            return new SuccessResponse(false, "The queued run's job is unknown to this build.");
+        }
+        final var continuedRunId = queuedRun.get().jobRunId();
+        if (continuedRunId != null) {
+            if (arguments != null) {
+                return new SuccessResponse(
+                        false,
+                        "The queued run continues run "
+                                + continuedRunId
+                                + "; its arguments cannot change.");
+            }
+            final var isUnderWay =
+                    jobService
+                            .getJobRunMaybe(continuedRunId)
+                            .map(run -> run.latestState().isRunning())
+                            .orElse(false);
+            if (Boolean.FALSE.equals(isUnderWay)) {
+                return new SuccessResponse(
+                        false,
+                        "Run " + continuedRunId + ", which the queued run continues, has ended.");
+            }
+        } else if (arguments != null) {
+            try {
+                checkManualStart(jobService.getJobClassOrThrow(job.get()));
+            } catch (final ManualTriggerNotAllowedException e) {
+                return new SuccessResponse(
+                        false, Objects.requireNonNullElse(e.getMessage(), e.toString()));
+            }
+        }
+        final var liveVersions = jobDataService.liveInstanceVersions(jobService.versionTag());
+        final var targetVersion =
+                Objects.requireNonNull(
+                        Objects.requireNonNullElse(versionTag, jobService.versionTag()));
+        if (!liveVersions.contains(targetVersion)) {
+            return new SuccessResponse(
+                    false,
+                    "No live instance runs version " + targetVersion + "; live: " + liveVersions);
+        }
+        return jobDataService
+                .restartCancelledQueuedRun(jobQueuedRunId, targetVersion, priority, arguments)
+                .map(_ ->
+                        new SuccessResponse(true, "Queued run restarted on " + targetVersion + "."))
+                .orElseGet(
+                        () -> new SuccessResponse(false, "Queued run not found or not cancelled."));
+    }
+
     /** Acknowledges (deletes) every {@link JobRunQueueState#CANCELLED} queue row. */
     public SuccessResponse acknowledgeAllCancelledQueuedRuns() {
         final var acknowledged = jobDataService.acknowledgeAllCancelledQueuedRuns();

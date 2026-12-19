@@ -264,14 +264,27 @@ public final class JobPropertyDefinitions {
             new DurationPropertyDefinition(
                     "QUEUE_TIMEOUT",
                     "Override the default timeout for how long a run may sit queued without activity"
-                            + " before it's considered unclaimable and marked CANCELLED - e.g. no"
-                            + " currently running instance matches its version or taints. Measured"
-                            + " from the run's last activity, not from when it was first queued - an"
-                            + " instance that could run it, waiting for a free thread or for the"
-                            + " job's current run to finish, keeps it alive.",
+                            + " before it's considered unclaimable and marked CANCELLED: one whose"
+                            + " version no live instance runs, or with ALLOW_CANCELLING_OLD_QUEUED_RUNS"
+                            + " any run no instance could take, e.g. for its taints. Measured from the"
+                            + " run's last activity, not from when it was first queued - an instance"
+                            + " that could run it, waiting for a free thread or behind other queued"
+                            + " runs, keeps it alive.",
                     JobPropertyDefinitionGroup.QUEUE,
                     false,
                     Duration.ofMinutes(30));
+    public static final JobPropertyDefinition<Boolean> ALLOW_CANCELLING_OLD_QUEUED_RUNS =
+            new BooleanPropertyDefinition(
+                    "ALLOW_CANCELLING_OLD_QUEUED_RUNS",
+                    "If false (default), a queued run waits however long it takes until an instance"
+                            + " claims it, e.g. behind a long backlog or for a runner that is only up"
+                            + " at times; QUEUE_TIMEOUT only cancels a run whose version no live"
+                            + " instance runs any more, as nothing could ever claim it (restart it to"
+                            + " move it to a current version). If true, QUEUE_TIMEOUT cancels any"
+                            + " queued run no instance could take in that time, e.g. because no live"
+                            + " instance matches its taints.",
+                    JobPropertyDefinitionGroup.QUEUE,
+                    false);
     public static final JobPropertyDefinition<Duration> CANCELLED_QUEUE_RETENTION =
             new DurationPropertyDefinition(
                     "CANCELLED_QUEUE_RETENTION",

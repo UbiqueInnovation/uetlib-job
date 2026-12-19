@@ -65,13 +65,13 @@ class JobQueueWatcherServiceTest {
     void expireUnclaimableQueuedRunsUsesDefaultTimeoutWhenNoPropertyOverride() {
         when(jobService.propertyValueByJobId(QUEUE_TIMEOUT))
                 .thenReturn(Map.of(7, DEFAULT_QUEUE_TIMEOUT));
-        when(jobDataService.expireStaleQueuedRuns(anyMap())).thenReturn(0);
+        when(jobDataService.expireStaleQueuedRunsOfMissingVersions(anyMap(), any())).thenReturn(0);
 
         service.expireUnclaimableQueuedRuns();
 
         @SuppressWarnings("unchecked")
         final ArgumentCaptor<Map<Integer, Instant>> captor = ArgumentCaptor.forClass(Map.class);
-        verify(jobDataService).expireStaleQueuedRuns(captor.capture());
+        verify(jobDataService).expireStaleQueuedRunsOfMissingVersions(captor.capture(), any());
         assertEquals(Set.of(7), captor.getValue().keySet());
         final var staleBefore = captor.getValue().get(7);
         final var expected = Instant.now().minus(DEFAULT_QUEUE_TIMEOUT);

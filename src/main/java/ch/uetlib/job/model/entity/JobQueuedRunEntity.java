@@ -148,6 +148,26 @@ public class JobQueuedRunEntity {
                 allowParallelRun);
     }
 
+    /**
+     * Back to {@code QUEUED}, e.g. from {@code CANCELLED}; {@code priority} and {@code arguments}
+     * replace the current ones when given.
+     */
+    public JobQueuedRunEntity restart(
+            final String versionTag,
+            final @Nullable Integer priority,
+            final @Nullable JobRunArguments arguments) {
+        this.queueState = JobRunQueueState.QUEUED;
+        this.runner = null;
+        this.versionTag = versionTag;
+        if (priority != null) {
+            this.priority = priority;
+        }
+        if (arguments != null) {
+            this.jobRunArguments = arguments;
+        }
+        return this;
+    }
+
     public JobQueuedRunEntity setRunId(final int runId) {
         this.jobRunId = runId;
         this.queueState = JobRunQueueState.RUNNING;

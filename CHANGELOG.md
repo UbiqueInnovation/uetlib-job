@@ -3,6 +3,10 @@
 ## 6.2.4
 
 - Ignore unknown properties / property values instead of throwing.
+- `QUEUE_TIMEOUT` only cancels non-runnable/non-live-version runs. `ALLOW_CANCELLING_OLD_QUEUED_RUNS` allows cancelling
+  even runnable stale runs if desired.
+- All runs kept alive, even if beyond current checking window.
+- New `POST /v1/status/queue/{jobQueuedRunId}/restart`: requeue a `CANCELLED` queue row.
 
 ## 6.2.3
 
