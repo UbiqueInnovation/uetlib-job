@@ -4,6 +4,7 @@ import static ch.uetlib.db.data.sort.PageableUtil.toPageableWithDefaultDirection
 
 import ch.uetlib.job.config.JobProfiles;
 import ch.uetlib.job.exception.ManualTriggerNotAllowedException;
+import ch.uetlib.job.model.JobRunArguments;
 import ch.uetlib.job.model.JobRunState;
 import ch.uetlib.job.model.client.*;
 import ch.uetlib.job.model.client.info.JobSystemInfoResponse;
@@ -23,6 +24,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.PositiveOrZero;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.data.domain.Sort;
@@ -157,6 +159,16 @@ public class UetlibJobStatusController {
     @PostMapping("/queue/{jobQueuedRunId}/acknowledge")
     public SuccessResponse acknowledgeQueuedRun(@PathVariable final int jobQueuedRunId) {
         return jobControllerService.acknowledgeQueuedRun(jobQueuedRunId);
+    }
+
+    @PostMapping("/queue/{jobQueuedRunId}/restart")
+    public SuccessResponse restartQueuedRun(
+            @PathVariable final int jobQueuedRunId,
+            @RequestParam(required = false) final String versionTag,
+            @RequestParam(required = false) final @PositiveOrZero Integer priority,
+            @RequestBody(required = false) @Valid final @Nullable JobRunArguments arguments) {
+        return jobControllerService.restartQueuedRun(
+                jobQueuedRunId, versionTag, priority, arguments);
     }
 
     @PostMapping("/queue/acknowledge-cancelled")

@@ -69,7 +69,8 @@ queue row only; a `BaseStateJob` handoff (§4) drops it from its continuation.
    and either `ALLOW_PARALLEL_RUNS` (or a allow-parallel-run row, or a forced run it lets through) or no run of the job under way.
    A fresh run checks every run of the job, not just the latest; a continuation waits only while the latest run is
    another one under way. A dedicated `--job --run <id>` process does not check again. Otherwise the row stays
-   `QUEUED`, marked as still wanted so `QUEUE_TIMEOUT` (§7) doesn't cancel it. The claim is atomic: `QUEUED` →
+   `QUEUED`, marked as still wanted so `QUEUE_TIMEOUT` (§7) doesn't cancel it; rows behind the scanned pages are marked
+   by `keepBacklogWaiting` (§7). The claim is atomic: `QUEUED` →
    `CLAIMED`, tagged with `ch.uetlib.job.runner.instance.name` (default `HOSTNAME`, the pod name).
 4. `CLAIMED` → `RUNNING`, linked to the new `t_job_run` - *before* the runner gets the job, since a `BaseStateJob`
    handoff (§4) may re-queue that row right away.
@@ -117,6 +118,7 @@ All `@Scheduled` **[library]**, on every instance (not on `--job` processes):
 |-------------------------------------------------------|-------|------------------------------------------------------------------------|
 | `JobQueueWatcherService#resetAbandonedClaims`         | 15s   | `CLAIMED` longer than `CLAIM_TIMEOUT` → `QUEUED`                       |
 | `JobQueueWatcherService#reconcileRunningQueuedRuns`   | 15s   | deletes a `RUNNING` row once its run is no longer running              |
+| `JobRunQueueService#keepBacklogWaiting`               | 1m    | marks every `QUEUED` row this instance could run as still wanted       |
 | `JobQueueWatcherService#expireUnclaimableQueuedRuns`  | 1m    | `QUEUED` nothing could take for `QUEUE_TIMEOUT` (30m) → `CANCELLED`    |
 | `JobQueueWatcherService#deleteOldCancelledQueuedRuns` | 1h    | purges `CANCELLED` rows past `CANCELLED_QUEUE_RETENTION` (7d)          |
 | `JobStateWatcher`                                     | 5m    | run-level liveness (§5)                                                |
@@ -124,7 +126,15 @@ All `@Scheduled` **[library]**, on every instance (not on `--job` processes):
 
 A `CANCELLED` queue row was *never picked up* - unlike a `JobRun` in `CANCELLED`, which was stopped while under way. It
 stays visible (`JobQueueCancelledRunsCheck` warns) until acknowledged (`POST /queue/{jobQueuedRunId}/acknowledge`,
-`POST /queue/acknowledge-cancelled`) or purged. `JobRunQueueService` also cancels a row whose job its own version does
+`POST /queue/acknowledge-cancelled`), restarted or purged. `POST /queue/{jobQueuedRunId}/restart` puts it back to
+`QUEUED` as of now, on `versionTag` (a live instance's; default: the serving instance's); `priority` and an optional
+`JobRunArguments` body replace the row's. New arguments count as a manual start (`JOB_MANUAL_TRIGGER_MODE`); a
+`BaseStateJob` continuation keeps its run's arguments and restarts only while that run is still under way.
+
+By default a queued run waits however long it takes - behind a backlog, or for a runner that is only up at times:
+`QUEUE_TIMEOUT` only cancels a row whose version no live instance runs, since nothing could ever claim it. A job with
+`ALLOW_CANCELLING_OLD_QUEUED_RUNS` instead has any row cancelled that no instance could take for `QUEUE_TIMEOUT`, e.g.
+because no live instance matches its taints. `JobRunQueueService` also cancels a row whose job its own version does
 not know, after `runner.unknown-job.timeout` (5m).
 
 ## 8. Services quick reference

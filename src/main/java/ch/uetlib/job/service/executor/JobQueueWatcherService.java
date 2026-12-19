@@ -1,5 +1,6 @@
 package ch.uetlib.job.service.executor;
 
+import static ch.uetlib.job.model.properties.JobPropertyDefinitions.ALLOW_CANCELLING_OLD_QUEUED_RUNS;
 import static ch.uetlib.job.model.properties.JobPropertyDefinitions.CANCELLED_QUEUE_RETENTION;
 import static ch.uetlib.job.model.properties.JobPropertyDefinitions.CLAIM_TIMEOUT;
 import static ch.uetlib.job.model.properties.JobPropertyDefinitions.QUEUE_TIMEOUT;
@@ -41,6 +42,7 @@ public class JobQueueWatcherService {
     private final SingleCache<Map<Integer, Duration>> jobClaimTimeoutCache;
     private final SingleCache<Map<Integer, Duration>> jobQueueTimeoutCache;
     private final SingleCache<Map<Integer, Duration>> jobCancelledQueueRetentionCache;
+    private final SingleCache<Map<Integer, Boolean>> jobAllowCancellingOldQueuedRunsCache;
 
     public JobQueueWatcherService(
             final JobService jobService, final JobDataService jobDataService) {
@@ -55,28 +57,31 @@ public class JobQueueWatcherService {
         this.jobCancelledQueueRetentionCache =
                 new SingleCache<>(
                         Caffeine.newBuilder().expireAfterWrite(Duration.ofSeconds(30)).build());
+        this.jobAllowCancellingOldQueuedRunsCache =
+                new SingleCache<>(
+                        Caffeine.newBuilder().expireAfterWrite(Duration.ofSeconds(30)).build());
     }
 
-    /**
-     * Per-job {@code CLAIM_TIMEOUT}, cached for 30s so live property changes apply without a
-     * restart.
-     */
+    /** Per-job {@code CLAIM_TIMEOUT}, cached for 30s. */
     private Map<Integer, Duration> jobClaimTimeout() {
         return jobClaimTimeoutCache.get(() -> jobService.propertyValueByJobId(CLAIM_TIMEOUT));
     }
 
-    /**
-     * Per-job {@link ch.uetlib.job.model.properties.JobPropertyDefinitions#QUEUE_TIMEOUT}
-     * overrides, cached the same way as {@link #jobClaimTimeout()}.
-     */
+    /** Per-job {@link ch.uetlib.job.model.properties.JobPropertyDefinitions#QUEUE_TIMEOUT}. */
     private Map<Integer, Duration> jobQueueTimeout() {
         return jobQueueTimeoutCache.get(() -> jobService.propertyValueByJobId(QUEUE_TIMEOUT));
     }
 
-    /** Per-job {@code CANCELLED_QUEUE_RETENTION}, cached like {@link #jobClaimTimeout()}. */
+    /** Per-job {@code CANCELLED_QUEUE_RETENTION}. */
     private Map<Integer, Duration> jobCancelledQueueRetention() {
         return jobCancelledQueueRetentionCache.get(
                 () -> jobService.propertyValueByJobId(CANCELLED_QUEUE_RETENTION));
+    }
+
+    /** Per-job {@code ALLOW_CANCELLING_OLD_QUEUED_RUNS}. */
+    private Map<Integer, Boolean> jobAllowCancellingOldQueuedRuns() {
+        return jobAllowCancellingOldQueuedRunsCache.get(
+                () -> jobService.propertyValueByJobId(ALLOW_CANCELLING_OLD_QUEUED_RUNS));
     }
 
     @Scheduled(cron = "${ch.uetlib.job.runner.reset-abandoned-claims.cron:14/15 * * * * ?}")
@@ -123,18 +128,42 @@ public class JobQueueWatcherService {
     }
 
     /**
-     * Cancels {@code QUEUED} rows idle for {@code QUEUE_TIMEOUT}; they stay visible until
-     * acknowledged or purged.
+     * {@code If ALLOW_CANCELLING_OLD_QUEUED_RUNS}
+     *
+     * <ul>
+     *   <li>{@code then} all rows,
+     *   <li>{@code else} only non-live-version queued runs.
+     * </ul>
+     *
+     * <p>Canceled rows visible until ack'ed, restarted or purged.
      */
     @Scheduled(cron = "${ch.uetlib.job.runner.expire-unclaimable-queued.cron:37 * * * * ?}")
     public void expireUnclaimableQueuedRuns() {
-        final var staleBeforeByJobId =
-                jobQueueTimeout().entrySet().stream()
-                        .collect(MapCollectors.entriesToMapWithValueMapper(Instant.now()::minus));
-        final var expired = jobDataService.expireStaleQueuedRuns(staleBeforeByJobId);
+        final var now = Instant.now();
+        final var cancellingStaleBeforeByJobId = queueStaleBeforeByJobId(now, true);
+        final var staleBeforeByJobId = queueStaleBeforeByJobId(now, false);
+        var expired = 0;
+        if (!cancellingStaleBeforeByJobId.isEmpty()) {
+            expired += jobDataService.expireStaleQueuedRuns(cancellingStaleBeforeByJobId);
+        }
+        if (!staleBeforeByJobId.isEmpty()) {
+            expired +=
+                    jobDataService.expireStaleQueuedRunsOfMissingVersions(
+                            staleBeforeByJobId, jobService.versionTag());
+        }
         if (expired > 0) {
             logger.info("Marked {} unclaimable queued run(s) as cancelled.", expired);
         }
+    }
+
+    private Map<Integer, Instant> queueStaleBeforeByJobId(
+            final Instant now, final boolean allowCancelling) {
+        final var allowCancellingByJobId = jobAllowCancellingOldQueuedRuns();
+        return jobQueueTimeout().entrySet().stream()
+                .filter(entry ->
+                        Boolean.TRUE.equals(allowCancellingByJobId.get(entry.getKey()))
+                                == allowCancelling)
+                .collect(MapCollectors.entriesToMapWithValueMapper(now::minus));
     }
 
     @Scheduled(cron = "${ch.uetlib.job.runner.delete-old-cancelled-queued.cron:0 41 * * * ?}")

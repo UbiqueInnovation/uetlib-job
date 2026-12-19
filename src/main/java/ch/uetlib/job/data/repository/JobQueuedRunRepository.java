@@ -3,11 +3,14 @@ package ch.uetlib.job.data.repository;
 import ch.uetlib.job.model.entity.JobQueuedRunEntity;
 import ch.uetlib.job.model.queue.JobRunQueueState;
 
+import jakarta.persistence.LockModeType;
+
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
@@ -182,6 +185,49 @@ public interface JobQueuedRunRepository
               AND j.updatedAt < :staleBefore
             """)
     int expireStaleQueuedRunsForJobs(Collection<Integer> jobIds, Instant staleBefore, Instant now);
+
+    /**
+     * {@link #expireStaleQueuedRunsForJobs}, but only non-live daemon versions.
+     *
+     * @param liveVersions must not be empty.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(
+            """
+            UPDATE JobQueuedRunEntity j
+            SET j.queueState = ch.uetlib.job.model.queue.JobRunQueueState.CANCELLED, j.updatedAt = :now
+            WHERE j.jobId IN :jobIds AND j.queueState = ch.uetlib.job.model.queue.JobRunQueueState.QUEUED
+              AND j.updatedAt < :staleBefore
+              AND j.versionTag NOT IN :liveVersions
+            """)
+    int expireStaleQueuedRunsOfVersionsNotInForJobs(
+            Collection<Integer> jobIds,
+            Instant staleBefore,
+            Collection<String> liveVersions,
+            Instant now);
+
+    /** Locks the row until the transaction ends, so it can be changed based on what was read. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT j FROM JobQueuedRunEntity j WHERE j.jobQueuedRunId = :id")
+    Optional<JobQueuedRunEntity> findByIdForUpdate(int id);
+
+    List<JobQueuedRunEntity> findAllByQueueStateAndVersionTagAndUpdatedAtBefore(
+            JobRunQueueState queueState, String versionTag, Instant updatedBefore);
+
+    /**
+     * {@link #touchQueuedRun} for many rows
+     *
+     * @param ids must not be empty.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(
+            """
+            UPDATE JobQueuedRunEntity j
+            SET j.updatedAt = :now
+            WHERE j.jobQueuedRunId IN :ids
+              AND j.queueState = ch.uetlib.job.model.queue.JobRunQueueState.QUEUED
+            """)
+    int touchQueuedRuns(Collection<Integer> ids, Instant now);
 
     /** Marks a still-{@code QUEUED} row as wanted by an instance waiting to run it. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)

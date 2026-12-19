@@ -48,6 +48,7 @@ class JobClassAndIdPropertyDefinitionsTest {
                         "JOB_RUN_TAINTS",
                         "CLAIM_TIMEOUT",
                         "QUEUE_TIMEOUT",
+                        "ALLOW_CANCELLING_OLD_QUEUED_RUNS",
                         "CANCELLED_QUEUE_RETENTION"),
                 queueKeys);
     }
