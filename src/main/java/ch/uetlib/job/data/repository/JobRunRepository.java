@@ -35,6 +35,8 @@ public interface JobRunRepository
 
     boolean existsByJobIdAndLatestStateIn(int jobId, Collection<JobRunState> latestStates);
 
+    long countByJobId(int jobId);
+
     @Query("select r from JobLatestRunEntity r where r.jobId in :jobIds")
     Collection<JobLatestRunEntity> findLatestRuns(Collection<Integer> jobIds);
 

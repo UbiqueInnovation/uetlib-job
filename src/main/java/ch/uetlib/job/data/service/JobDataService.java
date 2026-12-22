@@ -625,6 +625,11 @@ public class JobDataService {
     }
 
     @Transactional(readOnly = true)
+    public long countJobRuns(final int jobId) {
+        return jobRunRepository.countByJobId(jobId);
+    }
+
+    @Transactional(readOnly = true)
     public List<JobRun> findCleanableRuns(
             final int jobId,
             final int daysToKeep,
