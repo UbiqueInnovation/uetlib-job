@@ -14,6 +14,6 @@ public class MariaDBTestcontainerConfig {
     @Bean
     @ServiceConnection
     MariaDBContainer mariaDBContainer() {
-        return new MariaDBContainer(DockerImageName.parse("mariadb:13.0"));
+        return new MariaDBContainer(DockerImageName.parse("mariadb:13.1"));
     }
 }
