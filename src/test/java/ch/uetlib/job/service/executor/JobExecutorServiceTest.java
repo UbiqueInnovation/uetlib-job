@@ -8,7 +8,10 @@ import ch.uetlib.job.model.JobClassAndId;
 import ch.uetlib.job.model.JobQueuedRun;
 import ch.uetlib.job.model.JobRun;
 import ch.uetlib.job.model.JobRunArguments;
+import ch.uetlib.job.model.JobRunArgumentsAdditionalDataString;
 import ch.uetlib.job.model.JobRunState;
+import ch.uetlib.job.model.ReplayContext;
+import ch.uetlib.job.model.RetryTriggerContext;
 import ch.uetlib.job.model.executer.JobSubmissionStatus;
 import ch.uetlib.job.model.executer.SuccessfulSubmissionResult;
 import ch.uetlib.job.model.executer.UnsuccessfulSubmissionResult;
@@ -17,11 +20,13 @@ import ch.uetlib.job.model.properties.JobProperty;
 import ch.uetlib.job.model.properties.JobPropertyDefinitions;
 import ch.uetlib.job.model.properties.enums.JobRunnerKey;
 import ch.uetlib.job.model.queue.JobRunQueueState;
+import ch.uetlib.job.model.triggers.TriggerType;
 import ch.uetlib.job.service.JobService;
 import ch.uetlib.job.service.executor.runners.JobRunner;
 import ch.uetlib.job.service.instance.JobInstanceIdentity;
 import ch.uetlib.job.testjob.TestJob;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -112,6 +117,38 @@ class JobExecutorServiceTest {
         inOrder.verify(dedicatedRunner).submit(any(), any());
         // Not a claim: a dispatched run's row is already RUNNING, so linking it would only fail.
         verify(jobService, never()).setRunId(any(), anyInt());
+    }
+
+    @Test
+    void aDispatchedDedicatedRunKeepsItsStoredTriggerAndReplayContext() {
+        // The command line only carries the force flag and the additional data.
+        final var retryContext = new RetryTriggerContext(1, 3, 42);
+        final var replayContext = new ReplayContext(43);
+        final var additionalData = new JobRunArgumentsAdditionalDataString("data");
+        stubHappyPath();
+        when(jobService.getJobRunMaybe(JOB_RUN_ID))
+                .thenReturn(
+                        Optional.of(
+                                jobRun(
+                                        new JobRunArguments(
+                                                false,
+                                                TriggerType.RETRY,
+                                                retryContext,
+                                                replayContext,
+                                                null))));
+        when(dedicatedRunner.submit(any(), any())).thenReturn(true);
+
+        service.submitDedicatedJobRun(
+                TestJob.class, new JobRunArguments(true, additionalData), JOB_RUN_ID);
+
+        final var expected =
+                new JobRunArguments(
+                        true, TriggerType.RETRY, retryContext, replayContext, additionalData);
+        verify(jobService)
+                .getOrCreateJobRun(
+                        any(), eq(JOB_RUN_ID), eq(JobRunnerKey.DEDICATED_K8S_JOB), eq(expected));
+        verify(dedicatedRunner)
+                .submit(any(), argThat(context -> expected.equals(context.arguments())));
     }
 
     @Test
@@ -437,6 +474,10 @@ class JobExecutorServiceTest {
     }
 
     private static JobRun jobRun() {
+        return jobRun(null);
+    }
+
+    private static JobRun jobRun(final @Nullable JobRunArguments arguments) {
         return new JobRun(
                 JOB_RUN_ID,
                 JOB.id(),
@@ -446,7 +487,7 @@ class JobExecutorServiceTest {
                 JobRunState.SCHEDULED,
                 JobRunnerKey.CURRENT,
                 null,
-                null);
+                arguments);
     }
 
     /**
