@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 6.3.0
+
+- `BaseInputJob` no longer keeps its input files in memory.
+
+### Breaking Changes
+
+- `BaseInputJob.loadInputs()` returns `DataAndFileProvider` instead of the deprecated `DataAndInput`:
+    - `new DataAndInput<>(data)` -> `DataAndFileProvider.of(data)`
+    - `new DataAndInput<>(data, ByteFile.fromBytes(bytes, name, contentType))` ->
+      `DataAndFileProvider.of(data, name, FileProvider.of(bytes))`
+- `JobRunInputDeclaration.from(JobRun, ByteFile)` replaced by `from(JobRun, String, FileProvider)`.
+- Remove unused `JobRunInputEntity.from(JobRun, ByteFile)`.
+
 ## 6.2.4
 
 - Ignore unknown properties / property values instead of throwing.

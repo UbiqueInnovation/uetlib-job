@@ -50,8 +50,6 @@ public abstract class BaseStateJob<T> implements Job {
     /**
      * This method should be used to fetch/compute the latest state.
      *
-     * <p>Includes retries with exponential backoff.
-     *
      * @return the state want to pass to the {@link BaseStateJob#processState} method.
      * @throws Exception if anything goes wrong, the job will stop and report an error.
      */

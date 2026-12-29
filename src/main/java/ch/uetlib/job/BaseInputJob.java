@@ -1,19 +1,17 @@
 package ch.uetlib.job;
 
-import static java.util.Objects.requireNonNull;
 import static java.util.Objects.requireNonNullElse;
 
-import ch.uetlib.core.file.ByteFile;
-import ch.uetlib.core.service.DataAndInput;
+import ch.uetlib.core.io.FileProvider;
+import ch.uetlib.core.service.DataAndFileProvider;
 import ch.uetlib.job.data.service.JobDataService;
 import ch.uetlib.job.model.*;
 import ch.uetlib.job.model.input.JobRunInputDeclaration;
 import ch.uetlib.job.service.inputs.JobRunInputManager;
 import ch.uetlib.job.storage.JobRunStorage;
 import ch.uetlib.spring.boot.utils.retry.LoggingRetryListener;
-import ch.uetlib.storage.output.ByteOutput;
+import ch.uetlib.storage.output.FileOutput;
 
-import org.apache.commons.lang3.exception.UncheckedException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,6 +24,8 @@ import org.springframework.core.retry.RetryTemplate;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -82,12 +82,28 @@ public abstract class BaseInputJob<T> implements Job {
         return true;
     }
 
-    protected final DataAndInput<T> loadInputsWithRetry() {
+    protected final DataAndFileProvider<T> loadInputsWithRetry() {
         try {
-            return retryTemplate().execute(this::loadInputs);
+            return retryTemplate().execute(this::loadInputsAndFiles);
         } catch (final RetryException e) {
             logger.error("Could not load inputs even after retries and backoff.", e);
             throw new RuntimeException(e.getCause());
+        }
+    }
+
+    /**
+     * Creates all files right away, so the retries also cover files that are loaded on first use.
+     */
+    private DataAndFileProvider<T> loadInputsAndFiles() throws Exception {
+        final var inputs = loadInputs();
+        try {
+            for (final var file : inputs.fileProviders().values()) {
+                file.file();
+            }
+            return inputs;
+        } catch (final Exception e) {
+            inputs.close();
+            throw e;
         }
     }
 
@@ -99,10 +115,11 @@ public abstract class BaseInputJob<T> implements Job {
      *
      * <p>The {@link RetryTemplate} used can we customised by overriding {@link #retryTemplate()}
      *
-     * @return the data you want to pass to the {@link BaseInputJob#processInputs} method.
+     * @return the data you want to pass to the {@link BaseInputJob#processInputs} method, and the
+     *     input files by name. The files are closed after processing.
      * @throws Exception if anything goes wrong, the job will stop and report an error.
      */
-    protected abstract DataAndInput<T> loadInputs() throws Exception;
+    protected abstract DataAndFileProvider<T> loadInputs() throws Exception;
 
     /**
      * This method is called once the data is loaded and can be used to consume the input data.
@@ -167,60 +184,51 @@ public abstract class BaseInputJob<T> implements Job {
         }
 
         // Load Inputs
-        final var dataMaybe = tryLoadingInputs();
-        if (dataMaybe.isEmpty()) {
-            logger.error("Could not load inputs. Stopping job run.");
-            return JobRunState.ERROR;
+        try (final var inputs = loadInputsWithRetry()) {
+            final var inputFiles = declareInputFiles(inputs, jobRunContext.jobRun());
+
+            // Check for changes
+            if (allowSkipping && areInputsEqual(inputFiles.keySet(), jobRunContext.job())) {
+                logger.info("The inputs did not change. Stopping job run.");
+                return JobRunState.SKIPPED;
+            }
+
+            jobRunInputManager.saveToDatabase(inputFiles.keySet());
+            uploadInputFiles(inputFiles);
+
+            final var jobRunState = processInputs(inputs.data());
+
+            this.jobRunContext = null;
+
+            return jobRunState;
         }
-
-        // Check for changes
-        final var data = dataMaybe.get();
-        if (allowSkipping && areInputsEqual(data.inputFiles(), jobRunContext.job())) {
-            logger.info("The inputs did not change. Stopping job run.");
-            return JobRunState.SKIPPED;
-        }
-
-        saveRunInputsToDatabase(data.inputFiles(), jobRunContext.jobRun());
-        uploadInputFiles(data.inputFiles(), jobRunContext.jobRun());
-
-        final var jobRunState = processInputs(data.data());
-
-        this.jobRunContext = null;
-
-        return jobRunState;
     }
 
     protected RetryTemplate retryTemplate() {
         return retryTemplate;
     }
 
-    private Optional<DataAndInput<T>> tryLoadingInputs() {
-        try {
-            return Optional.ofNullable(loadInputsWithRetry());
-        } catch (final Exception e) {
-            logger.error(
-                    "should not land here, loadInputsRecovery should have caught the error and"
-                            + " recovered from the exception in loadInputs()");
-            throw new UncheckedException(e);
+    private Map<JobRunInputDeclaration, FileProvider> declareInputFiles(
+            final DataAndFileProvider<T> inputs, final JobRun jobRun) throws IOException {
+        final var inputFiles = new LinkedHashMap<JobRunInputDeclaration, FileProvider>();
+        for (final var input : inputs.fileProviders().entrySet()) {
+            inputFiles.put(
+                    JobRunInputDeclaration.from(jobRun, input.getKey(), input.getValue()),
+                    input.getValue());
         }
+        return inputFiles;
     }
 
-    private void saveRunInputsToDatabase(final Collection<ByteFile> inputs, final JobRun jobRun) {
-        jobRunInputManager.saveToDatabase(
-                inputs.stream().map(input -> JobRunInputDeclaration.from(jobRun, input)).toList());
-    }
-
-    private void uploadInputFiles(final Collection<ByteFile> inputFiles, final JobRun jobRun)
+    private void uploadInputFiles(final Map<JobRunInputDeclaration, FileProvider> inputFiles)
             throws IOException {
         if (!isInputFileUploadEnabled()) {
             return;
         }
 
-        for (final var file : inputFiles) {
-            logger.info("Saving job run input file {}.", file.getFileName());
+        for (final var input : inputFiles.entrySet()) {
+            logger.info("Saving job run input file {}.", input.getKey().path());
             jobRunInputManager.saveToStorage(
-                    JobRunInputDeclaration.from(jobRun, file),
-                    new ByteOutput(requireNonNull(file.getBytes())));
+                    input.getKey(), new FileOutput(input.getValue().file()));
         }
     }
 
@@ -230,7 +238,7 @@ public abstract class BaseInputJob<T> implements Job {
     }
 
     private boolean areInputsEqual(
-            final Collection<ByteFile> currentInputs, final JobClassAndId job) {
+            final Collection<JobRunInputDeclaration> currentInputs, final JobClassAndId job) {
         logger.info("Comparing current inputs to last run");
 
         if (currentInputs.isEmpty()) {
@@ -255,7 +263,9 @@ public abstract class BaseInputJob<T> implements Job {
 
         final var latestInputNames = latestInputsByName.keySet();
         final var currentInputNames =
-                currentInputs.stream().map(ByteFile::getFileName).collect(Collectors.toSet());
+                currentInputs.stream()
+                        .map(JobRunInputDeclaration::path)
+                        .collect(Collectors.toSet());
 
         if (!currentInputNames.equals(latestInputNames)) {
             if (logger.isInfoEnabled()) {
@@ -269,12 +279,10 @@ public abstract class BaseInputJob<T> implements Job {
 
         return currentInputs.stream()
                 .allMatch(input -> {
-                    final var other = latestInputsByName.get(input.getFileName());
+                    final var other = latestInputsByName.get(input.path());
 
-                    if (other == null
-                            || !requireNonNull(input.getFileHash()).equals(other.getHash())) {
-                        logger.info(
-                                "Input {} changed since last successful run", input.getFileName());
+                    if (other == null || !input.hash().equals(other.getHash())) {
+                        logger.info("Input {} changed since last successful run", input.path());
                         return false;
                     }
                     return true;
