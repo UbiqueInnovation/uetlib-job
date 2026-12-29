@@ -1,16 +1,25 @@
 package ch.uetlib.job.controller;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.stringContainsInOrder;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import ch.uetlib.job.exception.ManualTriggerNotAllowedException;
 import ch.uetlib.job.model.JobQueuedRun;
 import ch.uetlib.job.model.JobRunArguments;
 import ch.uetlib.job.model.client.JobInstanceInfosContainer;
+import ch.uetlib.job.model.client.JobQueueEntryInfo;
+import ch.uetlib.job.model.client.JobQueueInfosContainer;
+import ch.uetlib.job.model.client.queue.JobQueuedReason;
+import ch.uetlib.job.model.client.queue.RunnerGroupFullReason;
+import ch.uetlib.job.model.client.queue.TaintsMissingReason;
 import ch.uetlib.job.model.queue.JobRunQueueState;
 import ch.uetlib.job.model.queue.QueueNewRunResult;
 import ch.uetlib.job.model.queue.QueueSubmissionFailure;
@@ -19,6 +28,7 @@ import ch.uetlib.job.model.response.SuccessResponse;
 import ch.uetlib.job.service.controller.JobControllerService;
 import ch.uetlib.job.service.instance.JobInstanceIdentity;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.HttpHeaders;
@@ -28,9 +38,12 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 
 import java.io.ByteArrayInputStream;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * The controller's only real logic: manual-trigger/replay error handling, file-download responses
@@ -246,6 +259,50 @@ class UetlibJobStatusControllerTest {
                         header().string(
                                         HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS,
                                         containsString(UetlibJobStatusController.INSTANCE_HEADER)));
+    }
+
+    @Test
+    void theQueueNamesTheReasonWithItsDetailsOnlyAndOmitsItWhereThereIsNone() throws Exception {
+        when(jobControllerService.getQueueInfo(any(), any(), any(), any(), any(), any()))
+                .thenReturn(
+                        queueOf(
+                                new TaintsMissingReason(
+                                        new TreeMap<>(
+                                                Map.of(
+                                                        "pod-a",
+                                                        List.of("eu", "gpu"),
+                                                        "pod-b",
+                                                        List.of("eu")))),
+                                new RunnerGroupFullReason("default", List.of(7, 8)),
+                                null));
+
+        MockMvcBuilders.standaloneSetup(controller)
+                .build()
+                .perform(get("/v1/status/queue"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        content()
+                                .string(
+                                        stringContainsInOrder(
+                                                """
+                                                "queuedReason":{"code":"TAINTS_MISSING",\
+                                                "missingTaintsByInstance":\
+                                                {"pod-a":["eu","gpu"],"pod-b":["eu"]}}\
+                                                """,
+                                                """
+                                                "queuedReason":{"code":"RUNNER_GROUP_FULL",\
+                                                "runnerGroup":"default",\
+                                                "occupyingJobRunIds":[7,8]}\
+                                                """)))
+                .andExpect(jsonPath("$.elements[2].queuedReason").doesNotExist());
+    }
+
+    private static JobQueueInfosContainer queueOf(final @Nullable JobQueuedReason... reasons) {
+        final var entries =
+                Arrays.stream(reasons)
+                        .map(reason -> JobQueueEntryInfo.from(queuedRun(), "TestJob", reason))
+                        .toList();
+        return new JobQueueInfosContainer(entries, entries.size(), null, null, true, true, 1);
     }
 
     private static JobQueuedRun queuedRun() {

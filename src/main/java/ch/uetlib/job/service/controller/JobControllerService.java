@@ -38,6 +38,7 @@ import ch.uetlib.job.model.response.files.JobRunFileListResponse;
 import ch.uetlib.job.model.triggers.Trigger;
 import ch.uetlib.job.service.JobService;
 import ch.uetlib.job.service.executor.JobManualTriggerService;
+import ch.uetlib.job.service.executor.JobQueuedReasonService;
 import ch.uetlib.job.service.info.JobRunnerInfoService;
 import ch.uetlib.job.service.inputs.JobRunInputManager;
 import ch.uetlib.job.service.inputs.JobRunInputProvider;
@@ -92,6 +93,7 @@ public class JobControllerService {
 
     private final JobRunnerInfoService jobRunnerInfoService;
     private final JobDaemonRegistrationService jobDaemonRegistrationService;
+    private final JobQueuedReasonService jobQueuedReasonService;
 
     public JobControllerService(
             final JobDataService jobDataService,
@@ -102,7 +104,8 @@ public class JobControllerService {
             final JobRunInputManager jobRunInputManager,
             final LogService logService,
             final JobRunnerInfoService jobRunnerInfoService,
-            final JobDaemonRegistrationService jobDaemonRegistrationService) {
+            final JobDaemonRegistrationService jobDaemonRegistrationService,
+            final JobQueuedReasonService jobQueuedReasonService) {
         this.jobDataService = jobDataService;
         this.jobService = jobService;
         this.cronTriggerService = cronTriggerService;
@@ -112,6 +115,7 @@ public class JobControllerService {
         this.logService = logService;
         this.jobRunnerInfoService = jobRunnerInfoService;
         this.jobDaemonRegistrationService = jobDaemonRegistrationService;
+        this.jobQueuedReasonService = jobQueuedReasonService;
     }
 
     private static List<JobProperty<? extends Object>> getPropertiesFromMap(
@@ -255,7 +259,8 @@ public class JobControllerService {
     private JobQueueEntryInfo toQueueEntryInfo(final JobQueuedRun run) {
         final var jobName =
                 jobService.findJobById(run.jobId()).map(JobClassAndId::name).orElse(null);
-        return JobQueueEntryInfo.from(run, jobName);
+        return JobQueueEntryInfo.from(
+                run, jobName, jobQueuedReasonService.reasonFor(run).orElse(null));
     }
 
     /**

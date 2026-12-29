@@ -3,6 +3,7 @@
 ## 6.2.4
 
 - Ignore unknown properties / property values instead of throwing.
+- `GET /v1/status/queue`: new optional `queuedReason` on `QUEUED` entries, telling why no live instance has taken them.
 
 ## 6.2.3
 

@@ -242,12 +242,20 @@ public class JobRunQueueService {
                 () -> jobService.propertyValueByJobId(JobPropertyDefinitions.RUNNER));
     }
 
-    /** The single place taint subset-matching (row's taints ⊆ this instance's) */
+    /**
+     * The single place taint subset-matching (row's taints ⊆ the instance's): the row's taints an
+     * instance with {@code instanceTaints} lacks.
+     */
+    static Set<String> missingTaints(
+            final JobQueuedRun jobQueuedRun, final Set<String> instanceTaints) {
+        return jobQueuedRun.taints().stream()
+                .map(JobRunnerTaint::value)
+                .filter(taint -> !instanceTaints.contains(taint))
+                .collect(Collectors.toSet());
+    }
+
     private boolean matchesTaints(final JobQueuedRun jobQueuedRun) {
-        return instanceTaints.containsAll(
-                jobQueuedRun.taints().stream()
-                        .map(JobRunnerTaint::value)
-                        .collect(Collectors.toSet()));
+        return missingTaints(jobQueuedRun, instanceTaints).isEmpty();
     }
 
     private boolean claimAndExecuteQueuedRun(final JobQueuedRun jobQueuedRun) {
