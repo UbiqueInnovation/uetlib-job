@@ -1,7 +1,5 @@
 package ch.uetlib.job.model.entity;
 
-import ch.uetlib.core.file.ByteFile;
-import ch.uetlib.job.model.JobRun;
 import ch.uetlib.job.model.JobRunInput;
 import ch.uetlib.job.model.input.JobRunInputDeclaration;
 
@@ -43,14 +41,6 @@ public class JobRunInputEntity implements JobRunInput {
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private @Nullable Instant updatedAt;
-
-    public static JobRunInputEntity from(final JobRun jobRun, final ByteFile file) {
-        final var input = new JobRunInputEntity();
-        input.setRunId(jobRun.id());
-        input.setName(file.getFileName());
-        input.setHash(file.getFileHash());
-        return input;
-    }
 
     public static JobRunInputEntity from(final JobRunInputDeclaration declaration) {
         final var input = new JobRunInputEntity();
