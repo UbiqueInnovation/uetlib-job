@@ -64,7 +64,7 @@ public class KubernetesJobWrapper extends KubernetesJob {
             args.add("--additionalData");
             args.add(serializeObject(additionalData));
             args.add("--additionalDataClass");
-            args.add(additionalData.getClass().getCanonicalName());
+            args.add(additionalData.getClass().getName());
         }
 
         final var container =

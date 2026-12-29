@@ -3,6 +3,8 @@
 ## 6.2.4
 
 - Ignore unknown properties / property values instead of throwing.
+- Fix `RetryTrigger` retrying a failing job without limit with `RUNNER` `DEDICATED_K8S_JOB`.
+- Fix dedicated pods with additional data of a nested class.
 
 ## 6.2.3
 

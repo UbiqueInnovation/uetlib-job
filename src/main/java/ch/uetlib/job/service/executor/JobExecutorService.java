@@ -81,8 +81,9 @@ public class JobExecutorService {
     /** Entry point of a dedicated {@code --job} process; records the run's RUNNING row itself. */
     public JobSubmissionResult submitDedicatedJobRun(
             final Class<? extends Job> jobClass,
-            final JobRunArguments arguments,
+            final JobRunArguments commandLineArguments,
             @Nullable final Integer runId) {
+        final var arguments = withStoredTriggerAndReplay(commandLineArguments, runId);
         return submit(
                 jobClass,
                 arguments,
@@ -98,6 +99,22 @@ public class JobExecutorService {
                                 context.arguments(),
                                 context.jobRun().id(),
                                 instanceIdentity.name()));
+    }
+
+    /** Avoid losing trigger and replay context when overwriting args. */
+    private JobRunArguments withStoredTriggerAndReplay(
+            final JobRunArguments commandLineArguments, @Nullable final Integer runId) {
+        return Optional.ofNullable(runId)
+                .flatMap(jobService::getJobRunMaybe)
+                .map(JobRun::jobRunArguments)
+                .map(stored ->
+                        new JobRunArguments(
+                                commandLineArguments.forceRun(),
+                                stored.triggerType(),
+                                stored.triggerContext(),
+                                stored.replayContext(),
+                                commandLineArguments.additionalData()))
+                .orElse(commandLineArguments);
     }
 
     /**
