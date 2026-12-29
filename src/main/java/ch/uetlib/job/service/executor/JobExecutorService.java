@@ -214,7 +214,7 @@ public class JobExecutorService {
             @Nullable final JobRunArguments arguments,
             @Nullable final Integer runId,
             final boolean allowParallelRun) {
-        if (mayRunInParallel(job, arguments, runId, allowParallelRun)) {
+        if (mayRunInParallel(jobService.getProperties(job), arguments, runId, allowParallelRun)) {
             return Optional.empty();
         }
         final var blocked =
@@ -233,15 +233,14 @@ public class JobExecutorService {
      * @param allowParallelRun applies to fresh runs only, never to a {@code BaseStateJob}
      *     continuation.
      */
-    private boolean mayRunInParallel(
-            final Job job,
+    static boolean mayRunInParallel(
+            final JobProperties jobProperties,
             @Nullable final JobRunArguments arguments,
             @Nullable final Integer runId,
             final boolean allowParallelRun) {
         if (allowParallelRun && runId == null) {
             return true;
         }
-        final var jobProperties = jobService.getProperties(job);
         final var isForceRun =
                 Optional.ofNullable(arguments).map(JobRunArguments::forceRun).orElse(false);
         return Boolean.TRUE.equals(

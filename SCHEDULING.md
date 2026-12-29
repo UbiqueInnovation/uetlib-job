@@ -147,7 +147,8 @@ The status API (`/v1/status/**`) and its log websocket run on instances without 
 every instance polls the queue and runs jobs.
 
 `GET /v1/status/instances` lists the live instances and the lease holder; every status response names the instance
-that served it in `X-Job-Instance`.
+that served it in `X-Job-Instance`. `GET /v1/status/queue` tells in `queuedReason` why no live instance has taken a
+`QUEUED` row yet (`JobQueuedReasonCode`), judged by data up to 5s old.
 
 ## What the library mandates vs. what a project defines
 

@@ -13,6 +13,7 @@ import ch.uetlib.job.model.JobRun;
 import ch.uetlib.job.model.JobRunArguments;
 import ch.uetlib.job.model.JobRunState;
 import ch.uetlib.job.model.client.JobInstanceInfo;
+import ch.uetlib.job.model.client.queue.OtherRunUnderWayReason;
 import ch.uetlib.job.model.properties.JobProperties;
 import ch.uetlib.job.model.properties.JobPropertyDefinitions;
 import ch.uetlib.job.model.properties.enums.JobManualTriggerMode;
@@ -21,6 +22,7 @@ import ch.uetlib.job.model.queue.JobRunQueueState;
 import ch.uetlib.job.model.queue.QueueNewRunResult;
 import ch.uetlib.job.service.JobService;
 import ch.uetlib.job.service.executor.JobManualTriggerService;
+import ch.uetlib.job.service.executor.JobQueuedReasonService;
 import ch.uetlib.job.service.info.JobRunnerInfoService;
 import ch.uetlib.job.service.inputs.JobRunInputManager;
 import ch.uetlib.job.service.instance.JobDaemonRegistrationService;
@@ -38,6 +40,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -53,6 +56,8 @@ class JobControllerServiceTest {
     private final JobRunInputManager jobRunInputManager = mock(JobRunInputManager.class);
     private final JobDaemonRegistrationService jobDaemonRegistrationService =
             mock(JobDaemonRegistrationService.class);
+    private final JobQueuedReasonService jobQueuedReasonService =
+            mock(JobQueuedReasonService.class);
 
     private final JobControllerService service =
             new JobControllerService(
@@ -64,7 +69,8 @@ class JobControllerServiceTest {
                     jobRunInputManager,
                     mock(LogService.class),
                     mock(JobRunnerInfoService.class),
-                    jobDaemonRegistrationService);
+                    jobDaemonRegistrationService,
+                    jobQueuedReasonService);
 
     @Test
     void getQueueInfoMapsThePageAndTheOldestAndNewestEntries() {
@@ -85,6 +91,29 @@ class JobControllerServiceTest {
         assertEquals(1, result.length());
         assertNotNull(result.oldest());
         assertNotNull(result.newest());
+    }
+
+    @Test
+    void getQueueInfoTellsWhyAnEntryIsStillQueued() {
+        when(jobService.getAllJobClassesWithId()).thenReturn(List.of(JOB));
+        when(jobService.findJobById(JOB.id())).thenReturn(Optional.of(JOB));
+        final var waiting = queuedRun(1);
+        final var other = queuedRun(2);
+        when(jobDataService.findQueuedRuns(any(), any(), any(), any()))
+                .thenReturn(new PageImpl<>(List.of(waiting, other), PageRequest.of(0, 10), 2));
+        when(jobDataService.findOldestQueuedRun()).thenReturn(Optional.of(waiting));
+        when(jobDataService.findNewestQueuedRun()).thenReturn(Optional.of(other));
+        final var reason = new OtherRunUnderWayReason(7);
+        when(jobQueuedReasonService.reasonFor(waiting)).thenReturn(Optional.of(reason));
+
+        final var result =
+                service.getQueueInfo(
+                        PageRequest.of(0, 10), List.of(), List.of(), List.of(), null, null);
+
+        assertEquals(reason, result.elements().getFirst().queuedReason());
+        assertNull(result.elements().getLast().queuedReason());
+        assertEquals(reason, Objects.requireNonNull(result.oldest()).queuedReason());
+        assertNull(Objects.requireNonNull(result.newest()).queuedReason());
     }
 
     @Test
