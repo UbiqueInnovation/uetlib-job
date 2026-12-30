@@ -20,6 +20,9 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
 
+import java.util.LinkedHashSet;
+import java.util.List;
+
 import javax.crypto.spec.SecretKeySpec;
 
 @Profile("!no-security")
@@ -30,11 +33,25 @@ import javax.crypto.spec.SecretKeySpec;
 public class UetlibJobSecurityConfig {
 
     private final String statusInterfaceSecret;
+    private final String checkEndpoint;
 
     public UetlibJobSecurityConfig(
             @Value("${ch.uetlib.job.interface.secret:${ch.ubique.backend.job.interface.secret}}")
-                    final String statusInterfaceSecret) {
+                    final String statusInterfaceSecret,
+            @Value("${ch.uetlib.monitoring.check-endpoint:/check}") final String checkEndpoint) {
         this.statusInterfaceSecret = statusInterfaceSecret;
+        this.checkEndpoint = checkEndpoint;
+    }
+
+    /** Requires {@code ch.uetlib.monitoring.check-suppression.endpoints.enabled=true}. */
+    static String[] securedPaths(final String checkEndpoint) {
+        final var paths = new LinkedHashSet<String>();
+        paths.add("/v1/status/**");
+        for (final var base : List.of("/check", checkEndpoint)) {
+            paths.add(base + "/suppressions");
+            paths.add(base + "/suppressions/**");
+        }
+        return paths.toArray(String[]::new);
     }
 
     public JwtDecoder uetlibJobStatusJwtDecoder() {
@@ -47,12 +64,13 @@ public class UetlibJobSecurityConfig {
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE)
     public SecurityFilterChain uetlibJobBearerFilterChain(final HttpSecurity http) {
-        http.securityMatcher("/v1/status/**")
+        final var securedPaths = securedPaths(checkEndpoint);
+        http.securityMatcher(securedPaths)
                 .authorizeHttpRequests(authorize ->
                         authorize
-                                .requestMatchers(HttpMethod.OPTIONS, "/v1/status/**")
+                                .requestMatchers(HttpMethod.OPTIONS, securedPaths)
                                 .permitAll()
-                                .requestMatchers("/v1/status/**")
+                                .requestMatchers(securedPaths)
                                 .authenticated())
                 .oauth2ResourceServer(customizer ->
                         customizer

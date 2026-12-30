@@ -28,7 +28,8 @@ import javax.sql.DataSource;
  */
 class UpdateScriptsDatabaseTest extends BaseJobDatabaseTest {
 
-    private static final List<String> TABLES = List.of("t_job_run_queue", "t_job_daemon");
+    private static final List<String> TABLES =
+            List.of("t_job_run_queue", "t_job_daemon", "t_check_suppression");
 
     @Autowired DataSource dataSource;
     @MockitoBean JobRunInputManager jobRunInputManager;
@@ -46,12 +47,14 @@ class UpdateScriptsDatabaseTest extends BaseJobDatabaseTest {
             try (final var statement = connection.createStatement()) {
                 statement.execute("DROP TABLE t_job_run_queue");
                 statement.execute("DROP TABLE t_job_daemon");
+                statement.execute("DROP TABLE t_check_suppression");
                 if ("postgresql".equals(vendor)) {
                     statement.execute("DROP FUNCTION notify_on_job_run_queue_insert()");
                 }
             }
             runUpdateScript(connection, vendor, "6_0_0");
             runUpdateScript(connection, vendor, "6_2_0");
+            runUpdateScript(connection, vendor, "6_3_0");
 
             assertEquals(freshInstall, describe(connection));
         } finally {
@@ -71,6 +74,25 @@ class UpdateScriptsDatabaseTest extends BaseJobDatabaseTest {
             }
             assertNotEquals(freshInstall, describe(connection));
             runUpdateScript(connection, vendor, "6_2_0");
+
+            assertEquals(freshInstall, describe(connection));
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
+    }
+
+    @Test
+    void theUpdateScriptFor630AddsExactlyWhatAFreshInstallHas() throws SQLException, IOException {
+        final var connection = DataSourceUtils.getConnection(dataSource);
+        try {
+            final var vendor = vendor(connection);
+            final var freshInstall = describe(connection);
+
+            try (final var statement = connection.createStatement()) {
+                statement.execute("DROP TABLE t_check_suppression");
+            }
+            assertNotEquals(freshInstall, describe(connection));
+            runUpdateScript(connection, vendor, "6_3_0");
 
             assertEquals(freshInstall, describe(connection));
         } finally {
@@ -100,7 +122,7 @@ class UpdateScriptsDatabaseTest extends BaseJobDatabaseTest {
         }
     }
 
-    /** Columns, indexes, foreign keys and triggers of the tables 6.0.0 adds, sorted. */
+    /** Columns, indexes, foreign keys and triggers of the tables added since 6.0.0, sorted. */
     private static List<String> describe(final Connection connection) throws SQLException {
         final var metaData = connection.getMetaData();
         final var catalog = connection.getCatalog();

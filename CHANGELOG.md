@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 6.3.0 - UNRELEASED
+
+- `uetlib-monitoring` updated to `4.0.0`, adding check suppression.
+- Store check suppressions in `t_check_suppression` and secure `/check/suppressions` like `/v1/status`. Enable the
+  endpoints with `ch.uetlib.monitoring.check-suppression.endpoints.enabled=true`.
+
+### Breaking Changes
+
+- Apply Migration `update_uetlib_6_3_0.sql` to add table `t_check_suppression`.
+
 ## 6.2.4
 
 - Ignore unknown properties / property values instead of throwing.
